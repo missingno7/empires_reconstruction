@@ -11,9 +11,6 @@
  *     type-ahead buffer, guarded by a mutex/condvar since input_key_event()
  *     runs on the SDL main thread while the FIFO is read from the game
  *     thread (docs/portable/architecture.md, "Input model").
- *
- * Not-yet-ported callees (sound_effects_toggle, menu_list_active,
- * menu_loop_run) are stubbed in keyboard_stubs.c.
  */
 #include "game_session.h"
 #include "input.h"
@@ -28,7 +25,6 @@
  * initialized DATA objects and therefore defined by the generated
  * portable/generated/game_data.c (all zero historically). ---- */
 
-/* Not-yet-ported callees; see keyboard_stubs.c. */
 extern void    sound_effects_toggle(void);
 extern dos_int menu_list_active(void);
 extern void    menu_loop_run(dos_int index);

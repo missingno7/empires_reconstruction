@@ -138,33 +138,35 @@ int sound_backend_event_origin(void)
     return game_active_session()->sound.origin;
 }
 
+static void publish_backend_write(int kind, uint16_t a, uint16_t b)
+{
+    struct game_session *game = game_active_session();
+    event_log_push(kind, a, b);
+    if (game_is_standalone())
+        audio_mixer_push_event_from(kind, game->clock.ticks, a, b, game->sound.origin);
+    else if (game->sound.write_sink)
+        game->sound.write_sink(game->sound.cue_context, kind, a, b,
+                               game->sound.origin == SOUND_ORIGIN_EFFECTS);
+}
+
 void sound_backend_opl_write(uint8_t reg, uint8_t val)
 {
-    event_log_push(SOUND_EVENT_OPL_WRITE, reg, val);
-    if (game_is_standalone())
-        audio_mixer_push_event_from(SOUND_EVENT_OPL_WRITE, (uint32_t)game_active_session()->clock.ticks, reg, val, game_active_session()->sound.origin);
+    publish_backend_write(SOUND_EVENT_OPL_WRITE, reg, val);
 }
 
 void sound_backend_pit_divisor(uint16_t divisor)
 {
-    event_log_push(SOUND_EVENT_PIT_DIVISOR, divisor, 0);
-    if (game_is_standalone())
-        audio_mixer_push_event_from(SOUND_EVENT_PIT_DIVISOR, (uint32_t)game_active_session()->clock.ticks, divisor, 0, game_active_session()->sound.origin);
+    publish_backend_write(SOUND_EVENT_PIT_DIVISOR, divisor, 0);
 }
 
 void sound_backend_speaker_gate(int enabled, int tandy_mode)
 {
-    event_log_push(SOUND_EVENT_SPEAKER_GATE, (uint16_t)(enabled != 0), (uint16_t)(tandy_mode != 0));
-    if (game_is_standalone())
-        audio_mixer_push_event_from(SOUND_EVENT_SPEAKER_GATE, (uint32_t)game_active_session()->clock.ticks,
-                                (uint16_t)(enabled != 0), (uint16_t)(tandy_mode != 0), game_active_session()->sound.origin);
+    publish_backend_write(SOUND_EVENT_SPEAKER_GATE, enabled != 0, tandy_mode != 0);
 }
 
 void sound_backend_nibble_port_write(uint8_t value)
 {
-    event_log_push(SOUND_EVENT_NIBBLE_WRITE, value, 0);
-    if (game_is_standalone())
-        audio_mixer_push_event_from(SOUND_EVENT_NIBBLE_WRITE, (uint32_t)game_active_session()->clock.ticks, value, 0, game_active_session()->sound.origin);
+    publish_backend_write(SOUND_EVENT_NIBBLE_WRITE, value, 0);
 }
 
 /* opl_write() (sound.h): the new backend primitive src/OPLREG.C's ported

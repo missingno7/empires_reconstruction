@@ -106,6 +106,7 @@ dos_int player_name_edit(void)
     dos_int c, y;
     dos_int i, x;
 
+    slots->editing_name = true;
     setmem(slots->name_entry, 8, 95);
     y = 100;
     i = 0;
@@ -123,6 +124,7 @@ dos_int player_name_edit(void)
         case 13:
             if (i) {
                 slots->name_entry[i] = 0;
+                slots->editing_name = false;
                 return 0;
             }
             /* fallthrough */
@@ -132,6 +134,7 @@ dos_int player_name_edit(void)
             break;
         case 27:
             slots->name_entry[0] = 0;
+            slots->editing_name = false;
             return -1;
         case 32:
             if (i && i < 8)

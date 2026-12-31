@@ -55,7 +55,6 @@ g1e8c
 g22f0
 g2380
 g2f30
-g3752
 g40ce
 g6ac4
 g6ca6
@@ -90,10 +89,6 @@ g9ae0
 g9b6e
 g9c50
 g9cf2
-g_event_log
-g_event_log_total
-g_origin
-g_tick
 ga6b6
 game_abort_jmpbuf
 gb07a
@@ -219,8 +214,6 @@ snd_seg2
 sound_enabled
 sound_region_17C4
 sound_request_count
-sound_resource_block
-sound_voice_block
 sprite_tile_bank
 stream_note_delay
 t1
@@ -239,7 +232,6 @@ v_len
 voice_level_table
 voice_param_record
 voice_rest_table
-voice_retune_base_table
 voice_stream_base_table
 voice_stream_cursor_table
 xa

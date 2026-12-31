@@ -5,9 +5,6 @@
  * music_resume_if_valid (src/RESCACHE.C's port, prototyped in
  * game_funcs.h).
  *
- * Replaces the placeholder sound_effects_toggle() stub that used to live in
- * portable/game/keyboard_stubs.c (removed in the same change as this file).
- *
  * tbl[n_sel] (include/TBL.H's struct tbl_entry, fields d13/f15 at byte
  * offsets +13/+15) is the historical name for the SAME DS:C470 storage
  * game_structs.h's struct c470_record already names slot_table[] with

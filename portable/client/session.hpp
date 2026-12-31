@@ -1,0 +1,29 @@
+#pragma once
+
+#include "audio.hpp"
+#include "text.hpp"
+#include <definitive/framebuffer.hpp>
+#include <definitive/palette.hpp>
+#include <functional>
+#include <memory>
+
+namespace empires {
+class Session {
+    using Handle = std::unique_ptr<empires_session, decltype(&empires_session_destroy)>;
+    Handle run_;
+    empires_frame frame_{};
+    std::array<std::uint32_t, 320 * 200> pixels_{};
+    std::vector<Text> text_;
+    std::uint64_t serial_{};
+    void publish(const empires_frame& frame);
+public:
+    Audio audio;
+    explicit Session(const empires_session_config& config);
+    using Publication = std::function<void(const empires_frame&)>;
+    const empires_frame& advance(std::uint32_t tick, std::span<const empires_action> actions = {},
+                                 const Publication& inspect = {});
+    def::XrgbFrame picture() const { return {320, 200, pixels_, 1.0, 1, serial_}; }
+    std::span<const Text> text_runs() const { return text_; }
+    bool save(unsigned record, std::span<std::uint8_t, GAME_SAVE_BYTES> bytes) const;
+};
+}

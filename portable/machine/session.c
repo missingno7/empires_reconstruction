@@ -101,6 +101,14 @@ static void publish_cue(void *context, int16_t cue)
         .tick = session->game.clock.ticks, .value.cue = cue});
 }
 
+static void publish_audio(void *context, int kind, uint16_t a, uint16_t b, bool effects)
+{
+    struct empires_session *session = context;
+    append_event(session, (struct empires_event){.kind = EMPIRES_AUDIO_WRITE,
+        .tick = session->game.clock.ticks,
+        .value.audio = {(enum empires_audio_kind)kind, a, b, effects}});
+}
+
 static void deliver_action(struct empires_action action)
 {
     static const uint8_t scans[] = {0x48, 0x50, 0x4b, 0x4d, 0x1c, 1, 0x39, 0x0e};
@@ -182,7 +190,7 @@ static void run_worker(void *arg)
 
 struct empires_session *empires_session_create(const struct empires_session_config *config)
 {
-    if (!config || !config->asset_directory)
+    if (!config || !config->asset_directory || (unsigned)config->audio_backend > EMPIRES_OPL)
         return NULL;
     struct empires_session *session = calloc(1, sizeof *session);
     if (!session)
@@ -190,7 +198,9 @@ struct empires_session *empires_session_create(const struct empires_session_conf
     game_session_init(&session->game);
     session->game.hosted = true;
     session->game.host_seed = config->seed;
-    session->game.sound.backend = 0;
+    session->game.sound.backend = (dos_int)config->audio_backend;
+    if (config->publish_audio)
+        session->game.sound.write_sink = publish_audio;
     game_saves_use_memory(&session->game);
     if (config->active_save)
         game_saves_import(&session->game, GAME_SAVE_ACTIVE, config->active_save, GAME_SAVE_BYTES);
@@ -270,6 +280,7 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
         .events = session->events,
         .event_count = session->event_count,
         .error = session->error[0] ? session->error : NULL,
+        .name_entry = session->game.slots.editing_name,
     };
     frame->wait.tick = session->game.clock.ticks;
     sync_mutex_unlock(&session->mutex);

@@ -33,6 +33,7 @@ struct slot_state {
     dos_int selection_error;
     dos_int sign_in_frame;
     dos_char name_entry[9];
+    bool editing_name;
 };
 
 struct text_state {

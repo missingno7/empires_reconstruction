@@ -134,3 +134,24 @@ python portable/tests/dos_route/compare_sessions.py `
 | `portable/machine/clock.c`, `sync_win32.c`, `keyboard.c`, `startup.c`, `archive_files.c`, `present_barrier.c`, `dosio.c`, `dos_compat.c`, `config.c`, `port_settings.c` | Current host or compatibility code. Retain the key semantics and the asset read contract while replacing the clock source, thread shim, file overlays, boot platform detection and SDL pacing for the engine client. |
 | `portable/audio`, `portable/platform/sdl3` | Keep the cue priority, timing and completion logic on the client side. Retain the SDL window, PCM mixer and OPL/speaker outputs here for comparison while the engine takes over playback. |
 | `src`, `asm`, `include`, `recipes`, `layout`, the historical build tools, and `portable/tests/dos_route` | Keep the historical build and differential tooling here. Commit formats and hashes. Keep original assets, pictures and raw captures in ignored storage. |
+
+## Definitive Engine client
+
+`portable/client` builds `empires_definitive` with `-DEMPIRES_BUILD_CLIENT=ON`. Use `-DDEF_ENGINE=PATH` for an offline checkout at `9fe756ed712c805cc4d7923ba14dc104a2befa53`. The default dependency uses the codeload archive and its SHA-256 pin. Point `--assets` at the local DAT directory. The MinGW DOS observer is a separate target. `-DEMPIRES_BUILD_APP=OFF` excludes the old SDL application and its standalone CLI replay tests.
+
+- The client includes `empires_session.h` for game access. The engine converts elapsed time to absolute PIT ticks. The session runs through its next handoffs, returns indexed pixels and RGB6, and publishes waits, text and cue events. The client presents the classic 320 × 200 picture with nearest filtering.
+- F10, gamepad Start and the touch Settings button open the engine menu. The game's F3 menu controls original gameplay options. The overlay holds the host settings for volume, fullscreen, integer scaling and touch. The engine pauses the tick budget for loss of focus, suspension, the overlay and the Pause key.
+- The engine handles keyboard and pad bindings, the floating stick and touch targets. Jump and Use have separate targets. The touch keyboard appears at name entry. Enter confirms or changes tools. Rotate sends the original puzzle command. Yes and No answer the original prompts. Slot removal and the F1/F2/F3 menus still need a keyboard. Handheld hardware and native mobile builds remain unverified.
+- Requests, priority, streams and completion stay in the session. The client translates ordered OPL writes, PIT divisors and gate changes into 48 kHz mono PCM through `def::SoundStream`. Playback uses the engine output queue. The original host's sample positions, OPL channel and quantization carry over. Tandy and PC-speaker output retain the previous host's shared square-wave approximation.
+- Text publishes `def::UiDraw` with a UTF-8 label, color and logical bounds. The client also supplies role, classic font and revealed UTF-8 byte count. Two-glyph keycaps become one label. Unidentified special glyphs use the Unicode replacement character in the semantic run. The picture always uses classic glyphs. `docs/engine-requests.md` records the engine text boundary.
+- New settings live in the engine's user preferences directory. On first run the client imports the SDL host's volume, fullscreen, scaling and path settings. `--config` identifies the old settings when the binaries are in separate locations. Smooth motion and standalone debug commands stay with the SDL host. Old `.rec` saves are copied into the user `saves` directory, or the directory supplied by `--saves`. Each 270-byte record is replaced atomically. The originals stay read-only.
+
+The legacy SDL host still runs the nine older SDL manifests. They exercise standalone CLI, interpolation and debug paths. Its PCM feeder also provides the comparison baseline. `portable/machine` supplies the parked worker, DOS timing and keyboard adapters, archive-to-path bridge, logging and standalone preferences. The empty `keyboard_stubs.c` was removed. The other files have active users in the C core, observer, standalone build or tests.
+
+To compare engine-client pictures and PCM, run the following against the unchanged DOS captures. The seven named pairs in `gallery` put DOS on the left. The picture check compares all 64,000 indices and all 768 DAC bytes. The PCM check feeds the same ordered writes to the SDL host's mixer and `def::SoundStream` and checks each sample. `client_touch` drives the same SDL finger-event path used on a touchscreen and captures its stages in the build tree. `client_storage` checks import, replacement and rereading of both payloads.
+
+```powershell
+python portable/tests/dos_route/compare_client.py `
+    build-portable-round6-clean-mingw/portable/tests/probe_empires_client.exe assets `
+    build-portable-round3 build-portable-client-proof
+```

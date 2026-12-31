@@ -36,6 +36,7 @@ import json
 import re
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 THIS_FILE = Path(__file__).resolve()
@@ -331,6 +332,7 @@ def _offset_from_name_convention(name):
     return offset if 0 <= offset < DGROUP_LEN else None
 
 
+PORTED_GAME_DIR = ROOT / 'portable/game'
 PORTED_C_TOPLEVEL_DEF_RE = re.compile(
     r'^(dos_char|dos_uchar|dos_int|dos_uint|dos_long|dos_ulong)\s+(\**)\s*(\w+)\s*(\[[^\]]*\])?\s*(?:=\s*[^;]+)?;')
 
@@ -350,7 +352,7 @@ def scan_ported_c_definitions():
     the type/stars/name/dims with no initializer and no trailing ';').
     """
     out = {}
-    for path in sorted((ROOT / 'portable/game').glob('*.c')):
+    for path in sorted(PORTED_GAME_DIR.glob('*.c')):
         text = path.read_text(encoding='utf-8')
         for line in text.splitlines():
             m = PORTED_C_TOPLEVEL_DEF_RE.match(line)
@@ -358,7 +360,7 @@ def scan_ported_c_definitions():
                 continue
             base, stars, name, dims = m.groups()
             decl = f"{base} {stars}{name}{dims or ''}"
-            out[name] = (str(path.relative_to(ROOT)).replace('\\', '/'), decl)
+            out[name] = (f'portable/game/{path.name}', decl)
     return out
 
 
@@ -3872,7 +3874,25 @@ def write_state_map_md(components, symbols, table, notes, warnings, data_report,
     out_path.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
 
 
-def generate(out_generated=None, out_docs=None, verbose=True):
+def run_owned_names():
+    return frozenset((GENERATED_DIR / 'run-owned.txt').read_text('utf-8').split())
+
+
+def retire_run_owned(symbols, extra, retired):
+    """Emit nothing for storage that moved into struct game_session. The
+    symbols stay in the state map with their DS offsets, marked run-owned."""
+    for symbol in symbols:
+        if symbol['primary'] in retired:
+            symbol['definition_site'] = 'run-owned'
+    extra['interior_alias'] = [
+        alias for alias in extra['interior_alias']
+        if alias['array_name'] not in retired and alias['name'] not in retired
+    ]
+
+
+def generate(out_generated=None, out_docs=None, verbose=True, run_owned=None):
+    """run_owned names the symbols a run owns. By default they come from
+    portable/generated/run-owned.txt; an empty set emits every symbol."""
     out_generated = out_generated or GENERATED_DIR
     out_docs = out_docs or DOCS_DIR
 
@@ -3907,6 +3927,7 @@ def generate(out_generated=None, out_docs=None, verbose=True):
     overrides = load_datagen_overrides()
     symbols, warnings, extra = resolve_symbols(components, table, friendly, externs, ownership,
                                                 overrides)
+    retire_run_owned(symbols, extra, run_owned_names() if run_owned is None else run_owned)
 
     qualifiers = load_emit_qualifiers()
     data_report = emit_game_data(image, components, symbols, table, externs, extra, qualifiers,
@@ -3947,7 +3968,20 @@ def main(argv=None):
     parser.add_argument('--out-root', type=Path, default=None,
                          help='Alternate repo root to write portable/generated and '
                               'docs/portable under (default: this checkout).')
+    parser.add_argument('--check', action='store_true',
+                         help='Compare this checkout with regenerated files and change nothing.')
     args = parser.parse_args(argv)
+    if args.check:
+        with tempfile.TemporaryDirectory() as work:
+            generated, docs = Path(work) / 'generated', Path(work) / 'docs'
+            generate(generated, docs, verbose=False)
+            stale = [path.name for folder, checked_in in ((generated, GENERATED_DIR), (docs, DOCS_DIR))
+                     for path in folder.iterdir()
+                     if (checked_in / path.name).read_bytes() != path.read_bytes()]
+        if stale:
+            raise SystemExit('stale generated files: ' + ', '.join(sorted(stale)))
+        print('Portable generated files are up to date.')
+        return
     if args.out_root is not None:
         out_generated = args.out_root / 'portable/generated'
         out_docs = args.out_root / 'docs/portable'

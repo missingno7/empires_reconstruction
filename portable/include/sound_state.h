@@ -34,6 +34,7 @@ struct sound_state {
     int origin;
     sound_cue_sink cue_sink;
     void *cue_context;
+    void (*write_sink)(void *context, int kind, uint16_t a, uint16_t b, bool effects);
 };
 
 #endif

@@ -6,7 +6,7 @@ the objects listed in `run-owned.txt`. Those objects have named run fields.
 Regenerate with:
 
 ```
-python portable/generated/generate.py
+python tools/portable/datagen.py
 ```
 
 This also refreshes `portable/generated/symbols.json` and
@@ -59,9 +59,8 @@ cache) as a fallback.
 Verify the portable output after regenerating:
 
 ```
-python portable/generated/generate.py --check
+python tools/portable/datagen.py --check
 ```
 
-The legacy `tools.portable.test_datagen` suite exercises the unfiltered
-historical emitter. Four assertions still refer to the former puzzle type
-and process-wide definitions for HUD and music state.
+`tools/portable/test_datagen.py` runs the same comparison and tests the full
+historical inventory as well.

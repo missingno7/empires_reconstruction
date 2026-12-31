@@ -10,6 +10,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(EMPIRES_BUILD_TESTS "Build the portable unit tests" ON)
 option(EMPIRES_BUILD_APP "Build the SDL3 executable" ON)
+option(EMPIRES_BUILD_CLIENT "Build the Definitive Engine client" OFF)
 option(EMPIRES_FETCH_SDL3 "Download SDL3 with FetchContent when no system SDL3 is found" ON)
 option(EMPIRES_FETCH_NUKED_OPL3 "Download Nuked-OPL3 with FetchContent" ON)
 
@@ -27,7 +28,7 @@ endif()
 # --- SDL3 dependency resolution -------------------------------------------
 # Prefer a system/vcpkg-provided SDL3; fall back to FetchContent when
 # EMPIRES_FETCH_SDL3 is ON.  Only built when EMPIRES_BUILD_APP is ON.
-if(EMPIRES_BUILD_APP)
+if(EMPIRES_BUILD_APP OR EMPIRES_BUILD_CLIENT)
   find_package(SDL3 CONFIG QUIET)
   if(NOT SDL3_FOUND AND EMPIRES_FETCH_SDL3)
     include(FetchContent)
@@ -77,4 +78,8 @@ else()
     "for it before add_subdirectory(portable) below.")
 endif()
 
+if(EMPIRES_BUILD_CLIENT)
+  enable_language(CXX)
+  include(cmake/engine.cmake)
+endif()
 add_subdirectory(portable)

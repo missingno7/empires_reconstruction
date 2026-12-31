@@ -18,6 +18,10 @@ if(EMPIRES_BUILD_APP)
   add_subdirectory(platform/sdl3)
 endif()
 
+if(EMPIRES_BUILD_CLIENT)
+  add_subdirectory(client)
+endif()
+
 if(EMPIRES_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

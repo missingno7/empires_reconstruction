@@ -19,14 +19,28 @@ struct empires_action {
     uint8_t value; /* Legacy glyph byte for text, 1..10 for menu keys. */
 };
 
+enum empires_audio_backend { EMPIRES_SPEAKER, EMPIRES_TANDY, EMPIRES_OPL };
+
 struct empires_session_config {
     const char *asset_directory;
     uint16_t seed;
     const uint8_t *active_save;   /* GAME_SAVE_BYTES bytes, or NULL. */
     const uint8_t *transfer_save; /* GAME_SAVE_BYTES bytes, or NULL. */
+    enum empires_audio_backend audio_backend;
+    bool publish_audio;
 };
 
-enum empires_event_kind { EMPIRES_TEXT_RUN, EMPIRES_CUE_REQUEST };
+enum empires_event_kind { EMPIRES_TEXT_RUN, EMPIRES_CUE_REQUEST, EMPIRES_AUDIO_WRITE };
+
+enum empires_audio_kind {
+    EMPIRES_OPL_WRITE, EMPIRES_PIT_DIVISOR, EMPIRES_SPEAKER_GATE, EMPIRES_NIBBLE_WRITE,
+};
+
+struct empires_audio_write {
+    enum empires_audio_kind kind;
+    uint16_t a, b;
+    bool effects;
+};
 
 struct empires_event {
     enum empires_event_kind kind;
@@ -34,6 +48,7 @@ struct empires_event {
     union {
         struct game_text_run text;
         int16_t cue;
+        struct empires_audio_write audio;
     } value;
 };
 
@@ -48,8 +63,12 @@ struct empires_frame {
     const struct empires_event *events;
     size_t event_count;
     const char *error;
+    bool name_entry;
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 struct empires_session *empires_session_create(const struct empires_session_config *config);
 
 /* Advance through the next handoff using the given absolute tick budget.
@@ -63,5 +82,8 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
 bool empires_session_save(const struct empires_session *session, unsigned record,
                          void *bytes, size_t size);
 void empires_session_destroy(struct empires_session *session);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

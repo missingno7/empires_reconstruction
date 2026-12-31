@@ -1,6 +1,5 @@
 /* src/HITTEST.C: Tile and sprite hit testing. */
 #include "game.h"
-#include "gfx_tween.h"
 #include "raycast.h"
 
 struct B3 { dos_uchar a, b, c; };
@@ -133,15 +132,15 @@ after:
                 if ((hit = board_raycast_hit_test(beam, x, y)) == 1) {
                     game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction;
                     game_active_session()->raycast.reflected = 1;
-                    sound_cue_request(15);
+                    game_scene_cue(15, SCENE_BEAM);
                 } else if (hit == 2) {
                     game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction - 8;
                     game_active_session()->raycast.reflected = 1;
-                    sound_cue_request(15);
+                    game_scene_cue(15, SCENE_BEAM);
                 } else if (hit == 3) {
                     game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction + 8;
                     game_active_session()->raycast.reflected = 1;
-                    sound_cue_request(15);
+                    game_scene_cue(15, SCENE_BEAM);
                 }
                 if (game_active_session()->raycast.reflected != 0) {
                     while (game_active_session()->raycast.direction < 0) game_active_session()->raycast.direction += 12;
@@ -163,11 +162,10 @@ after:
     gfx_color_select(14);
     for (i = 0; i < 0x18; i++) {
         if ((x = game_active_session()->raycast.x[i]) != 0) {
-            /* frame interpolation: trail pixel tagged by age (gc04e is the
-             * newest slot) -- observer tag only, see gfx_tween.h */
-            surface->tween_tag = GFX_TWEEN_TAG_BEAM((game_active_session()->raycast.newest - i + 0x18) % 0x18);
+            /* The presentation tracks each trail point by its age. */
+            surface->object_tag = SCENE_BEAM + (game_active_session()->raycast.newest - i + 0x18) % 0x18;
             gfx_set_pixel(x, y = game_active_session()->raycast.y[i]);
-            surface->tween_tag = 0;
+            surface->object_tag = 0;
             if (x < game_active_session()->raycast.left) game_active_session()->raycast.left = x;
             if (game_active_session()->raycast.right < x) game_active_session()->raycast.right = x;
             if (y < game_active_session()->raycast.top) game_active_session()->raycast.top = y;

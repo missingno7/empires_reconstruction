@@ -30,7 +30,6 @@
 #include "game_session.h"
 #include "gfx.h"
 #include "gfx_drivers.h"
-#include "gfx_tween.h"
 
 #include <string.h>
 
@@ -133,10 +132,8 @@ void vga_vline(dos_int x, dos_int y, dos_int n)
     uint8_t *di = surface->rows[(uint16_t)y] + (uint16_t)x;   /* 044E-0459 */
     uint8_t al = (uint8_t)surface->ink;                        /* 045F */
     uint16_t cx = (uint16_t)n;                              /* 045C */
-#ifdef EMPIRES_INTERPOLATION_FIXTURE
-    if (game_is_standalone() && surface->tween_tag != 0)
-        gfx_tween_capture_vline(surface->tween_tag, x, y, n, al);
-#endif
+    if (surface->object_tag && game_active_session()->scene)
+        game_scene_line(x, y, n, al);
     for (uint16_t k = 0; k < cx; k++) {                        /* 0465-0468 */
         *di = al;
         di += VGA_ROW_BYTES;                                     /* bx=0x13f; stosb(+1)+add di,bx(+0x13f) = +0x140 */
@@ -431,7 +428,7 @@ void vga_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
 /* The blit is split into a clip step (vga_copy_rect_clip) and a draw step
  * (vga_copy_rect_draw), both parameterised on the row table and the clip
  * words instead of reading g3924/g94..g9a directly, so that the frame
- * interpolation presenter (gfx_tween.c) can replay a captured blit into its
+ * scene publisher can replay a captured blit into its
  * own 320x200 buffer with exactly this code.  vga_copy_rect() itself
  * composes them with the historical globals, in the historical order:
  * clip, dirty-queue record, draw. */
@@ -596,10 +593,8 @@ void vga_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
     /* Frame interpolation: a tagged sprite blit into the visible rows is
      * captured (with the pixels it is about to cover) for the presenter --
      * an observer only, the draw below is unchanged. */
-#ifdef EMPIRES_INTERPOLATION_FIXTURE
-    if (game_is_standalone() && surface->tween_tag != 0 && c.yv < 0xC8u)
-        gfx_tween_capture_copy_rect(surface->tween_tag, x, y, bitmap, flip, &c);
-#endif
+    if (surface->object_tag && game_active_session()->scene)
+        game_scene_blit(x, y, bitmap, flip, &c);
     vga_copy_rect_draw(surface->rows, &c, table, flip);
 }
 
@@ -608,10 +603,8 @@ void vga_set_pixel(dos_int x, dos_int y)
 {
     struct surface_state *surface = &game_active_session()->surface;
     uint8_t *di = surface->rows[(uint16_t)y];        /* 0AC9-0AD0 */
-#ifdef EMPIRES_INTERPOLATION_FIXTURE
-    if (game_is_standalone() && surface->tween_tag != 0)
-        gfx_tween_capture_pixel(surface->tween_tag, x, y, (uint8_t)surface->ink);
-#endif
+    if (surface->object_tag && game_active_session()->scene)
+        game_scene_line(x, y, 1, (uint8_t)surface->ink);
     di[(uint16_t)x] = (uint8_t)surface->ink;          /* 0AD4-0ADA */
 }
 

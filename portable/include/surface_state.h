@@ -20,7 +20,7 @@ struct surface_state {
     dos_int ink;
     dos_int vga_colors[16];
     dos_int cga_colors[16];
-    int tween_tag;
+    int object_tag;
 };
 
 #endif

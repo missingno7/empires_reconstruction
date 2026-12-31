@@ -1,4 +1,4 @@
-add_library(empires_client STATIC audio.cpp session.cpp storage.cpp text.cpp)
+add_library(empires_client STATIC audio.cpp scene.cpp session.cpp storage.cpp text.cpp)
 target_link_libraries(empires_client PUBLIC empires_core def::engine def::opl3)
 target_compile_features(empires_client PUBLIC cxx_std_20)
 set_target_properties(empires_client PROPERTIES CXX_EXTENSIONS OFF)

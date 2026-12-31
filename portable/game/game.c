@@ -46,7 +46,6 @@
  */
 #include "game.h"
 #include "raycast.h"
-#include "gfx_tween.h"
 #include "trace.h"
 
 /* ---- F_3A75 (original code at 0x3A75) ---- */
@@ -99,7 +98,7 @@ dos_int turn_loop_run(struct game_session *game)
                 game->surface.dirty_next = game->archive.record;
                 gfx_wipe_rect(d, oy + 0x148, 0x10, 0x10, d, oy + 0xb8);
                 gfx_wipe_rect(d, oy + 0xb8, 0x10, 0x10, d, oy);
-                sound_cue_request(2);
+                game_scene_cue(2, SCENE_ARTIFACT + (unsigned)obj + 1);
                 if (game->board.place_puzzle_marker != 0) {
                     sprite_draw_cursor();
                     rect_queue_flush();
@@ -114,10 +113,14 @@ dos_int turn_loop_run(struct game_session *game)
                 game->board.room[0x3e7] = 0;
                 gfx_wipe_rect(d, oy + 0x148, 0x10, 0x10, d, oy + 0xb8);
                 gfx_wipe_rect(d, oy + 0xb8, 0x10, 0x10, d, oy);
-                sound_cue_request(3);
+                game_scene_cue(3, SCENE_ARTIFACT + 7);
             } else if (obj < 0x20) {
                 p = record_field_skip_n(obj - 8);
-                if (p[1] != 2) board_run_unit_script(&game->beam, (dos_uchar *)p);
+                if (p[1] != 2) {
+                    game->scene_source = (SCENE_SWITCH + (unsigned)obj) * 16;
+                    board_run_unit_script(&game->beam, (dos_uchar *)p);
+                    game->scene_source = 0;
+                }
             } else if (obj < 0x30) {
                 board_advance_unit_moves(obj - 0x20);
             }
@@ -237,13 +240,13 @@ scanned:
                 game->player.y += (((game->player.y + 0x30) / 8) << 3) - (game->player.y + 0x28);
                 game->player.falling = 0;
                 game->player.animation_frame = (dir & 1) + 0xa;
-                sound_cue_request(0xb);
+                game_scene_cue(0xb, SCENE_PLAYER);
                 goto moved;
             }
             if (key == 0x20) {
                 if (hud_tab_get() == 1) {
                     if ((shadow_bitmap_hit_test(game->player.x + 8, game->player.y - 1, 9) & 7) == 0) {
-                        sound_cue_request(0x10);
+                        game_scene_cue(0x10, SCENE_PLAYER);
                         game->player.jump_remaining = 8;
                         game->player.animation_frame = 9;
                         game->player.move_step = dir ? 8 : 4;
@@ -257,7 +260,7 @@ scanned:
                     game->player.jump_remaining = 5;
                     game->player.animation_frame = 9;
                     game->player.move_step = dir ? 8 : 4;
-                    sound_cue_request(0xc);
+                    game_scene_cue(0xc, SCENE_PLAYER);
                     goto moved;
                 }
             }
@@ -288,16 +291,16 @@ moved:
                     if (hud_scroll_move(-1) != -1) {
                         game->hud.scroll_cooldown = 0x3a;
                         blink = 0;
-                        sound_cue_request(0);
+                        game_scene_cue(0, SCENE_PLAYER);
                     } else {
-                        sound_cue_request(0x11);
+                        game_scene_cue(0x11, SCENE_PLAYER);
                     }
             } else if (obj == 0 && x == 0) {
                 if (game->raycast.active == 0) {
                     cursor_trail_arm();
-                    sound_cue_request(0x14);
+                    game_scene_cue(0x14, SCENE_PLAYER);
                 } else {
-                    sound_cue_request(0x17);
+                    game_scene_cue(0x17, SCENE_PLAYER);
                 }
             }
         }
@@ -353,7 +356,7 @@ moved:
         raycast_verify_board(&game->beam);
 #endif
         if (game->raycast.active != 0) board_raycast_step(&game->beam);
-        game->surface.tween_tag = GFX_TWEEN_TAG_PLAYER;   /* frame interpolation: the player draws below (observer tag, see gfx_tween.h) */
+        game->surface.object_tag = SCENE_PLAYER;
         if (blink != 0) {
             blink--;
             if (blink > 0x1a) {
@@ -368,9 +371,9 @@ moved:
         } else {
             if (game->player.last_actor_contact != 0 && lastcur != game->player.last_actor_contact) {
             gfx_copy_rect(game->player.x, game->player.y, (const uint8_t *)(game->board.player_sprites + 0x39ec), game->player.facing_left);
-            game->surface.tween_tag = 0;
+            game->surface.object_tag = 0;
             blink = 0x1e;
-            sound_cue_request(1);
+            game_scene_cue(1, SCENE_PLAYER);
             rect_queue_flush();
             game->surface.queue_dirty = 0;
             if (energy_adjust(-1) == 0) {
@@ -387,7 +390,7 @@ moved:
             }
             lastcur = game->player.last_actor_contact;
         }
-        game->surface.tween_tag = 0;
+        game->surface.object_tag = 0;
         rect_queue_flush();
 tail:
         timer_deadline_wait();
@@ -484,6 +487,7 @@ dos_int level_driver_run(struct game_session *game)
 {
     EMPIRES_TRACE("level_driver_run node=%d", game->campaign.node);
     dos_int r;
+    game_scene_cut();
 
     menu_backdrop_paint();
     menu_list_source_set_default();
@@ -641,6 +645,7 @@ void game_run(struct game_session *game)
     jmp_buf abort_target;
 
     game_ui_begin(EMPIRES_TITLE);
+    game_scene_cut();
     game_ui_target(EMPIRES_CONTINUE, 0, 0, 0, 320, 200);
     if (intro_run_chapter() == -1) return;
     hud_arena_init();

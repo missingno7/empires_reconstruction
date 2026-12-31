@@ -1,7 +1,7 @@
 /* src/PUZZLE.C: Grid puzzle: dealing, placing and checking pieces. */
 #include "game.h"
 
-static void piece_origin(int row, int column, dos_int *x, dos_int *y)
+void puzzle_piece_origin(int row, int column, dos_int *x, dos_int *y)
 {
     *x = column < 3 ? column * 36 + 28 : (column - 3) * 32 + 140;
     *y = column < 3 ? row * 28 + 43 : row * 24 + 54;
@@ -19,7 +19,7 @@ static void puzzle_targets(const struct puzzle_state *puzzle)
         for (int col = 0; col < 6; ++col) {
             if ((puzzle->grid[row][col].kind == -1) != (puzzle->held.kind != -1)) continue;
             dos_int x, y;
-            piece_origin(row, col, &x, &y);
+            puzzle_piece_origin(row, col, &x, &y);
             game_ui_target(EMPIRES_PIECE, row * 6 + col, x, y, 32, 24);
         }
     if (puzzle->held.kind != -1 && slot_is_new_game())
@@ -133,7 +133,7 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
     if(puzzle->grid[puzzle->row][puzzle->column].kind==-1) sound_cue_request(23);
     else {
      puzzle->held=puzzle->grid[puzzle->row][puzzle->column];puzzle->grid[puzzle->row][puzzle->column].kind=-1;
-     redraw=1;flash=1;timer_deadline_arm(118);sound_cue_request(14);f9402(puzzle, 1);
+     redraw=1;flash=1;timer_deadline_arm(118);game_scene_cue(14, SCENE_PIECE + (unsigned)puzzle->held.kind);f9402(puzzle, 1);
     }
     break;
    case 27:player_select_restart_confirm();break;
@@ -164,7 +164,11 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
     case 'F':case 'f':if(slot_is_new_game()) {if(++puzzle->held.rotation>3) puzzle->held.rotation=0;}break;
     case 13:
      if(puzzle->grid[puzzle->row][puzzle->column].kind!=-1) sound_cue_request(23);
-     else {puzzle->grid[puzzle->row][puzzle->column]=puzzle->held;puzzle->held.kind=-1;sound_cue_request(26);f9402(puzzle, 0);}
+     else {
+      unsigned piece = (unsigned)puzzle->held.kind;
+      puzzle->grid[puzzle->row][puzzle->column]=puzzle->held;puzzle->held.kind=-1;
+      game_scene_cue(26, SCENE_PIECE + piece);f9402(puzzle, 0);
+     }
      break;
     case 27:player_select_restart_confirm();break;
     }
@@ -245,7 +249,7 @@ dos_int puzzle_draw_piece(struct puzzle_tile r, dos_int a, dos_int b)
     dos_int u, v;
     dos_int x, y;
 
-    piece_origin(a, b, &x, &y);
+    puzzle_piece_origin(a, b, &x, &y);
     if (r.kind == -1)
         gfx_wipe_rect(x, y + 186, 32, 24, x, y);
     else {
@@ -311,7 +315,7 @@ dos_int puzzle_cell_highlight_draw(dos_int a, dos_int b, dos_int c, dos_int d)
 {
     dos_int y, w, h, old, n1, n2, n3;
     dos_int i, x;
-    piece_origin(a, b, &x, &y);
+    puzzle_piece_origin(a, b, &x, &y);
     w = 32; h = 24;
     old = cur_color_index_get();
     n1 = c ? 2 : 0;

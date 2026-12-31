@@ -38,5 +38,3 @@ foreach(test IN ITEMS test_config test_port_settings test_port_options test_port
 endforeach()
 target_sources(test_port_debug PRIVATE ../game/port_debug.c ../game/font.c ../game/dialog.c)
 target_compile_definitions(test_port_debug PRIVATE EMPIRES_DEBUG_FIXTURE)
-target_sources(test_gfx_tween PRIVATE ../presentation/gfx_tween.c ../presentation/gfx_vga.c)
-target_compile_definitions(test_gfx_tween PRIVATE EMPIRES_INTERPOLATION_FIXTURE)

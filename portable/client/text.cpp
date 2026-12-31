@@ -34,24 +34,32 @@ std::string_view key_pair(std::uint8_t first, std::uint8_t second)
 }
 }
 
-Text text(const game_text_run& run, std::uint32_t argb)
+def::SceneText text(const game_text_run& run)
 {
-    Text result{{def::UiDraw::Kind::text, {run.x, run.y, run.width, run.height},
-                 argb | 0xff000000u, {}, 0, def::UiDraw::Align::left, run.height},
-                run.role, run.font, run.color, 0};
+    constexpr std::string_view roles[]{"text", "menu-label", "dialog-title", "dialog-body",
+        "dialog-button", "intro-caption", "hud-prompt", "slot-name", "slot-status", "slot-value",
+        "player-entry"};
+    def::SceneText result;
+    result.role = roles[run.role];
+    result.origin = {double(run.x), double(run.y)};
+    result.ink = run.palette_index;
+    result.font = run.font == 0 ? "empires/classic" : "empires/classic-alternate";
+    result.bounds = def::LogicalSize{double(run.width), double(run.height)};
+    if (run.length) result.glyphs.assign(run.glyphs, run.glyphs + run.length);
+    result.revealed_bytes = 0;
     for (std::size_t i = 0; i < run.length; ++i) {
         const auto code = run.glyphs[i];
         const auto pair = i + 1 < run.length ? key_pair(code, run.glyphs[i + 1]) : std::string_view{};
         if (!pair.empty()) {
-            result.draw.label += pair;
+            result.text += pair;
             ++i;
         } else if (code >= 0x20 && code <= 0x7e) {
-            result.draw.label.push_back(static_cast<char>(code));
+            result.text.push_back(static_cast<char>(code));
         } else {
-            result.draw.label += glyph(code);
+            result.text += glyph(code);
         }
         if (i < run.revealed)
-            result.revealed_bytes = result.draw.label.size();
+            result.revealed_bytes = result.text.size();
     }
     return result;
 }

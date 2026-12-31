@@ -85,6 +85,7 @@ void timer_deadline_arm(dos_int n)
 void timer_frame_boundary(dos_ulong next_ticks)
 {
     struct clock_state *clock = &game_active_session()->clock;
+    game_scene_commit(next_ticks);
     if (clock->on_frame)
         clock->on_frame(clock->ticks, next_ticks);
 }

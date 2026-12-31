@@ -12,6 +12,8 @@
   "android": {
     "debug_only": true,
     "immersive": true,
+    "landscape_picker": true,
+    "forward_back": true,
     "launcher": "ImportActivity",
     "target": "empires_definitive",
     "target_sdk": 36,

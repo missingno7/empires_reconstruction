@@ -23,7 +23,7 @@
 #include "game.h"
 #include "trace.h"
 
-enum { slot_x = 40, slot_y = 60, slot_width = 245, slot_height = 10, slot_stride = 11 };
+enum { slot_x = 40, slot_y = 60, slot_width = 245, slot_stride = 11 };
 
 /* music_track_handle (DS:237E) is ported-C-owned DATA defined by
  * portable/game/rescache.c; no generated header declares it (see that
@@ -319,7 +319,7 @@ dos_int slot_list_select_loop(void)
     game_ui_begin(EMPIRES_SIGN_IN);
     for (int row = 0; row < count; ++row)
         game_ui_target(row == slots->used ? EMPIRES_NEW_SLOT : EMPIRES_SLOT, row,
-                       slot_x, slot_y + row * slot_stride, slot_width, slot_height);
+                       slot_x, slot_y + row * slot_stride, slot_width, slot_stride);
     if (slots->selection_error == 1 && slots->used)
         game_ui_target(EMPIRES_REMOVE_SLOT, 0, 0, 0, 0, 0);
     while (1) {

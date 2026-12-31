@@ -62,14 +62,15 @@ void text_runs()
 {
     constexpr std::array<std::uint8_t, 9> glyphs{0x13, ' ', 0x1b, ' ', 0x17, 0x18, ' ', 0x1d, 0x1e};
     game_text_run run{GAME_TEXT_DIALOG_BUTTON, glyphs.data(), glyphs.size(), 5, 6, 8, 102, 10, 0, 7, 7};
-    const auto button = text(run, 0x102030u);
-    require(button.draw.label == "F1 ↓ Enter Tab" && button.revealed_bytes == std::string_view("F1 ↓ ").size(),
+    const auto button = text(run);
+    require(button.text == "F1 ↓ Enter Tab" && button.revealed_bytes == std::string_view("F1 ↓ ").size(),
             "Classic key labels or their reveal boundaries differ");
-    require(button.draw.bounds == def::Box{6, 8, 102, 10} && button.draw.argb == 0xff102030u &&
-            button.role == GAME_TEXT_DIALOG_BUTTON && button.font == 0 && button.ink == 7,
+    require(button.bounds == def::LogicalSize{102, 10} && button.origin == def::Point2{6, 8} &&
+            button.role == "dialog-button" && button.font == "empires/classic" && button.ink == 7u &&
+            std::ranges::equal(button.glyphs, glyphs),
             "Semantic text metadata differs");
     run.revealed = 6;
-    require(text(run, 0x102030u).revealed_bytes == std::string_view("F1 ↓ Enter").size(),
+    require(text(run).revealed_bytes == std::string_view("F1 ↓ Enter").size(),
             "The second glyph should reveal the complete key label");
 }
 
@@ -118,7 +119,7 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
     unsigned seed, last_tick;
     require(bool(tape >> seed >> last_tick), "Missing recording header");
     const Saves import(out / "import", {});
-    Session game({assets, static_cast<std::uint16_t>(seed), import.get(61), import.get(62), backend, true});
+    Session game({assets, static_cast<std::uint16_t>(seed), import.get(61), import.get(62), backend, true, true});
     std::multimap<unsigned, empires_action> inputs;
     unsigned tick, kind, pressed, value;
     while (tape >> tick >> kind >> pressed >> value)
@@ -135,6 +136,8 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
     std::vector<std::int16_t> reference;
     std::vector<empires_action> actions;
     std::size_t runs = 0, nonzero = 0;
+    std::map<std::string_view, std::size_t> scene_roles;
+    std::size_t placed = 0;
     for (tick = 0; tick <= last_tick; ++tick) {
         actions.clear();
         const auto [begin, end] = inputs.equal_range(tick);
@@ -155,6 +158,8 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
             }
         });
         runs += game.text_runs().size();
+        for (const auto& object : game.scene().objects()) ++scene_roles[object.role];
+        for (const auto& request : game.cues()) placed += request.position.has_value();
         const auto pcm = game.audio.render(frame.wait.tick);
         reference.resize(pcm.size());
         audio_render(reference.data(), static_cast<int>(reference.size()));
@@ -171,6 +176,8 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
     std::cout << "backend " << backend << ", " << cursor << " PCM samples, " << nonzero
               << " audible, " << runs << " text runs; cues";
     for (const auto& [id, count] : cues) std::cout << ' ' << id << '=' << count;
+    std::cout << "; " << placed << " positioned requests; scene";
+    for (const auto& [role, count] : scene_roles) std::cout << ' ' << role << '=' << count;
     std::cout << '\n';
 }
 }

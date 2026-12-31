@@ -1,6 +1,5 @@
 /* src/INTRO.C: Intro chapter driver and animation steps. */
 #include "game.h"
-#include "gfx_tween.h"
 #include "trace.h"
 
 /* The original intro only looked at the BIOS key buffer at its prompt
@@ -157,7 +156,7 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
         break;
     case -2:
         sound_stop_reset();
-        sound_cue_request(x);
+        game_scene_cue(x, SCENE_INTRO);
         break;
     default:
         if (n != 0)
@@ -173,9 +172,9 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
         /* PORT (supervisor decision): q is dos_char **q (the flattened
            gbfee far-pointer table); q[cmd] is directly the bitmap pointer
            gbfee[cmd], not a byte-reinterpreted struct any more. */
-        game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_INTRO;     /* frame interpolation observer tag, see gfx_tween.h */
+        game_active_session()->surface.object_tag = SCENE_INTRO;
         gfx_copy_rect(x, y, (const uint8_t *)q[cmd], c);
-        game_active_session()->surface.tween_tag = 0;
+        game_active_session()->surface.object_tag = 0;
         if (ow != 0)
             gfx_box(ox, oy, ow, oh);
         gfx_box(x, y, w, h);

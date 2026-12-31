@@ -11,6 +11,7 @@ namespace fs = std::filesystem;
 struct Settings {
     int music = 100, effects = 100;
     bool fullscreen = false, integer_scale = false, touch = false;
+    bool smooth_motion = true;
     fs::path assets, import_saves;
     void load(const fs::path& file);
     void store(const fs::path& file) const;

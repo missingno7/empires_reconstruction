@@ -4,6 +4,20 @@
 #include <stdexcept>
 
 namespace empires {
+namespace {
+void expand(const empires_frame& frame, std::span<const std::uint8_t> indices,
+            std::span<std::uint32_t> pixels)
+{
+    std::array<std::uint32_t, 256> palette;
+    for (std::size_t i = 0; i < palette.size(); ++i) {
+        const auto* rgb = frame.rgb6 + i * 3;
+        palette[i] = def::xrgb(def::rgb6(rgb[0], rgb[1], rgb[2], def::Expansion::RepeatBits));
+    }
+    std::transform(indices.begin(), indices.end(), pixels.begin(),
+                   [&](std::uint8_t index) { return palette[index]; });
+}
+}
+
 Session::Session(const empires_session_config& config)
     : run_(empires_session_create(&config), empires_session_destroy)
 {
@@ -13,20 +27,25 @@ Session::Session(const empires_session_config& config)
 
 void Session::publish(const empires_frame& frame)
 {
-    std::array<std::uint32_t, 256> palette;
-    for (std::size_t i = 0; i < palette.size(); ++i) {
-        const auto* rgb = frame.rgb6 + i * 3;
-        palette[i] = def::xrgb(def::rgb6(rgb[0], rgb[1], rgb[2], def::Expansion::RepeatBits));
-    }
-    std::transform(frame.indices, frame.indices + pixels_.size(), pixels_.begin(),
-                   [&](std::uint8_t index) { return palette[index]; });
-    ++serial_;
+    expand(frame, {frame.indices, pixels_.size()}, pixels_);
+    native_serial_ = ++serial_;
+}
+
+def::XrgbFrame Session::picture(double tick, bool smooth)
+{
+    if (!smooth) return picture();
+    const auto indices = scene_.sample(frame_, tick);
+    if (indices.empty()) return picture();
+    sampled_.resize(indices.size());
+    expand(frame_, indices, sampled_);
+    return {320, 200, sampled_, 1.0, 1, ++serial_};
 }
 
 const empires_frame& Session::advance(std::uint32_t tick, std::span<const empires_action> actions,
                                       const Publication& inspect)
 {
     text_.clear();
+    scene_.begin_advance();
     for (unsigned handoff = 0; handoff < 4096; ++handoff) {
         const auto previous = frame_;
         if (!empires_session_advance(run_.get(), tick, actions.data(), actions.size(), &frame_))
@@ -36,15 +55,13 @@ const empires_frame& Session::advance(std::uint32_t tick, std::span<const empire
             throw std::runtime_error(frame_.error);
         if (inspect)
             inspect(frame_);
+        scene_.publish(frame_);
         for (std::size_t i = 0; i < frame_.event_count; ++i) {
             const auto& event = frame_.events[i];
             audio.submit(event);
             if (event.kind != EMPIRES_TEXT_RUN)
                 continue;
-            const auto& run = event.value.text;
-            const auto* rgb = frame_.rgb6 + run.palette_index * 3;
-            text_.push_back(text(run, def::xrgb(def::rgb6(rgb[0], rgb[1], rgb[2],
-                                                      def::Expansion::RepeatBits))));
+            text_.push_back(text(event.value.text));
         }
         if (frame_.status == EMPIRES_FINISHED ||
             (handoff && frame_.wait.reason == previous.wait.reason &&

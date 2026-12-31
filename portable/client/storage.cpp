@@ -47,6 +47,7 @@ void Settings::load(const fs::path& file)
             if (item.kind == def::JsonKind::boolean) {
                 if (key == "video.fullscreen") fullscreen = value == "true";
                 if (key == "video.integer_scaling") integer_scale = value == "true";
+                if (key == "video.interpolation") smooth_motion = value == "true";
                 if (key == "input.touch") touch = value == "true";
             }
             if (item.kind == def::JsonKind::string) {
@@ -72,6 +73,7 @@ void Settings::store(const fs::path& file) const
     writer.add("audio.sound_volume", std::to_string(effects), false);
     writer.add("video.fullscreen", fullscreen ? "true" : "false", false);
     writer.add("video.integer_scaling", integer_scale ? "true" : "false", false);
+    writer.add("video.interpolation", smooth_motion ? "true" : "false", false);
     writer.add("input.touch", touch ? "true" : "false", false);
     for (const auto& [key, path] : {std::pair{"paths.assets", assets}, {"paths.saves", import_saves}}) {
         const auto utf8 = path.u8string();

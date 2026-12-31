@@ -98,7 +98,7 @@ static void publish_cue(void *context, int16_t cue)
 {
     struct empires_session *session = context;
     append_event(session, (struct empires_event){.kind = EMPIRES_CUE_REQUEST,
-        .tick = session->game.clock.ticks, .value.cue = cue});
+        .tick = session->game.clock.ticks, .value.cue = cue, .source_slot = session->game.scene_source});
 }
 
 static void publish_audio(void *context, int kind, uint16_t a, uint16_t b, bool effects)
@@ -199,6 +199,10 @@ struct empires_session *empires_session_create(const struct empires_session_conf
     if (!session)
         return NULL;
     game_session_init(&session->game);
+    if (config->publish_scene && !(session->game.scene = game_scene_create())) {
+        free(session);
+        return NULL;
+    }
     session->game.hosted = true;
     session->game.host_seed = config->seed;
     session->game.sound.backend = (dos_int)config->audio_backend;
@@ -287,6 +291,7 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
         .screen = session->game.ui.screen,
         .targets = session->game.ui.targets,
         .target_count = session->done ? 0 : session->game.ui.count,
+        .scene = session->done ? NULL : game_scene_view(&session->game),
     };
     frame->wait.tick = session->game.clock.ticks;
     sync_mutex_unlock(&session->mutex);
@@ -313,5 +318,6 @@ void empires_session_destroy(struct empires_session *session)
     clear_events(session);
     free(session->events);
     free(session->actions);
+    game_scene_destroy(session->game.scene);
     free(session);
 }

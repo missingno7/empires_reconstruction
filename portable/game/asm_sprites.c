@@ -14,24 +14,21 @@
  * rather than instruction-for-instruction.
  */
 #include "game.h"
-#include "gfx_tween.h"
 #include "trace.h"
 #include "asm_sprites.h"
 
-/* Frame interpolation (gfx_tween.h): the presenter smooths actor-record
- * draws between game frames.  Tagging is a plain store around the existing
- * call -- no behavioural effect. */
+/* Keep the actor record identity with its sprite and optional line. */
 static void actor_copy_rect(dos_uint idx, dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
 {
-    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
+    game_active_session()->surface.object_tag = (SCENE_ACTOR + idx);
     gfx_copy_rect(x, y, bitmap, flip);
-    game_active_session()->surface.tween_tag = 0;
+    game_active_session()->surface.object_tag = 0;
 }
 static void actor_vline(dos_uint idx, dos_int x, dos_int y, dos_int n)
 {
-    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
+    game_active_session()->surface.object_tag = (SCENE_ACTOR + idx);
     gfx_vline(x, y, n);
-    game_active_session()->surface.tween_tag = 0;
+    game_active_session()->surface.object_tag = 0;
 }
 
 #ifdef _MSC_VER
@@ -282,8 +279,8 @@ static enum sprite_script_control op_timer_15(struct actor_record *rec, dos_uint
 static enum sprite_script_control op_call_caf1(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
     dos_uchar op1 = sprite_script_fetch_byte_operand(si);
-    (void)rec; (void)idx;
-    sound_cue_request((dos_int)op1);
+    (void)rec;
+    game_scene_cue(op1, SCENE_ACTOR + idx);
     return SS_CONTINUE;
 }
 

@@ -45,6 +45,34 @@ struct empires_session_config {
     const uint8_t *transfer_save; /* GAME_SAVE_BYTES bytes, or NULL. */
     enum empires_audio_backend audio_backend;
     bool publish_audio;
+    bool publish_scene;
+};
+
+enum empires_object_kind {
+    EMPIRES_EXPLORER, EMPIRES_INTRO_SPRITE, EMPIRES_ACTOR, EMPIRES_PLATFORM,
+    EMPIRES_PROJECTILE, EMPIRES_BEAM, EMPIRES_ARTIFACT, EMPIRES_SWITCH,
+    EMPIRES_PUZZLE_PIECE, EMPIRES_HUD_PART,
+};
+
+struct empires_object {
+    enum empires_object_kind kind;
+    uint32_t slot, generation, asset;
+    int16_t x, y, width, height;
+    uint16_t animation, phase;
+    bool mirrored;
+    /* A drawable captures VGA coverage in native draw order. A semantic
+     * object can have no pixels, for example a switch baked into the board. */
+    int16_t left, top, right, bottom;
+    uint32_t pixels;
+    bool drawable;
+};
+
+struct empires_scene {
+    uint32_t epoch, tick, deadline, picture_generation, revision;
+    const struct empires_object *objects;
+    size_t count;
+    const uint8_t *ink, *under, *coverage;
+    bool drawable;
 };
 
 enum empires_event_kind { EMPIRES_TEXT_RUN, EMPIRES_CUE_REQUEST, EMPIRES_AUDIO_WRITE };
@@ -67,6 +95,7 @@ struct empires_event {
         int16_t cue;
         struct empires_audio_write audio;
     } value;
+    uint32_t source_slot; /* Zero for a cue without a world source. */
 };
 
 enum empires_session_status { EMPIRES_WAITING, EMPIRES_FINISHED, EMPIRES_ERROR };
@@ -84,6 +113,7 @@ struct empires_frame {
     enum empires_screen screen;
     const struct empires_target *targets;
     size_t target_count;
+    const struct empires_scene *scene;
 };
 
 #ifdef __cplusplus

@@ -129,6 +129,7 @@ struct score_position {
 /* State carried through one run. Members migrate here as their callers
  * take the owner explicitly. */
 #include "game_ui.h"
+#include "game_scene.h"
 
 struct game_session {
     bool hosted;
@@ -146,6 +147,8 @@ struct game_session {
     struct dialog_state dialog;
     struct menu_state menu;
     struct game_ui ui;
+    struct game_scene *scene;
+    uint32_t scene_source;
     struct sound_state sound;
     struct opl_state opl;
     struct clock_state clock;

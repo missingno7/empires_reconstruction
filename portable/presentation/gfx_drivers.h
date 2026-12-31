@@ -59,7 +59,7 @@ void    vga_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap);
 void    vga_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip);
 
 /* vga_copy_rect's two halves, shared with the frame-interpolation replay
- * (gfx_tween.c).  The clip step reproduces the listing's row/column clip
+ * (game_scene.c).  The clip step reproduces the listing's row/column clip
  * against explicit clip words (the historical g94/g96/g98/g9a) and fills
  * the geometry the draw step needs; the draw step paints through `rows`
  * (a row-pointer table with the 0x140 stride) instead of g3924. */

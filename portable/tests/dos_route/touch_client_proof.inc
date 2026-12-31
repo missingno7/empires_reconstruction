@@ -23,8 +23,10 @@ void Host::prove_puzzle(const fs::path& out, std::istream& tape, unsigned stop)
         if (screen_ == EMPIRES_PUZZLE && std::ranges::any_of(targets_, [](auto t) { return t.kind == EMPIRES_PIECE; })) break;
     }
     if (screen_ != EMPIRES_PUZZLE) throw std::runtime_error("Puzzle tape did not reach the grid");
-    for (const int width : {720, 1000}) {
-        display_.set_window_size(width, 450);
+    if (std::ranges::none_of(game_.scene().objects(), [](const auto& object) { return object.role == "puzzle-piece"; }))
+        throw std::runtime_error("Puzzle pieces were absent from the scene");
+    for (const auto& [width, height] : {std::pair{1920, 1200}, std::pair{2400, 1080}}) {
+        display_.set_window_size(width, height);
         draw_game();
         if (!def::sdl::capture_png(display_.renderer(), out / (std::to_string(width) + "-08-puzzle.png")))
             throw std::runtime_error("Could not capture the puzzle");
@@ -60,11 +62,25 @@ void Host::prove_touch(const fs::path& out)
         while (frames-- && !done_) frame(16'666'667, false);
         touch_layout(safe_, def::FrameScale::fit);
     };
+    std::array<def::Box, 2> classic_bounds{};
     const auto mark = [&](const char* name) {
-        int height = 450;
-        for (const int width : {720, 1000}) {
+        std::size_t layout = 0;
+        for (const auto& [width, height] : {std::pair{1920, 1200}, std::pair{2400, 1080}}) {
             display_.set_window_size(width, height);
             draw_game();
+            const auto view = def::Box{int(picture_bounds_.x), int(picture_bounds_.y),
+                                      int(picture_bounds_.w), int(picture_bounds_.h)};
+            if (!classic_bounds[layout].w) classic_bounds[layout] = view;
+            if (name_entry()) require(view.h < classic_bounds[layout].h, "Name keyboard did not reserve space");
+            else require(view == classic_bounds[layout], "Picture scale or position changed across screens");
+            if (menu_.is_open()) require(menu_.row_height() >= minimum_target_, "Settings targets are too small");
+            if (chamber_controls()) {
+                const auto button = touch_->screen(1);
+                require(button.w >= minimum_target_ && button.y + button.h <= view.y + view.h * 162 / 200,
+                        "Chamber touch controls intrude into the HUD or are too small");
+                if (width == 2400) require(button.x >= view.x + view.w, "Wide layout put buttons over the picture");
+            }
+            ++layout;
             require(def::sdl::capture_png(display_.renderer(), out / (std::to_string(width) + '-' + name + ".png")),
                     "Could not capture touch stage");
         }
@@ -98,6 +114,17 @@ void Host::prove_touch(const fs::path& out)
     };
     step(30);
     mark("01-title");
+    const auto back = [&] {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.scancode = SDL_SCANCODE_AC_BACK;
+        event(e);
+    };
+    back();
+    require(menu_.is_open(), "Android Back at title did not open settings");
+    mark("09-settings");
+    back();
+    require(!menu_.is_open(), "Android Back did not close settings");
     for (int attempt = 0; attempt < 30 && screen_ == EMPIRES_TITLE; ++attempt) {
         click(EMPIRES_CONTINUE);
         step(55);
@@ -128,11 +155,14 @@ void Host::prove_touch(const fs::path& out)
     require(screen_ == EMPIRES_DIALOG, "Expected the first chamber tutorial");
     mark("05-dialog");
     for (int i = 0; i < 4 && screen_ == EMPIRES_DIALOG; ++i) {
-        click(EMPIRES_CONTINUE);
+        touch({8, 8, 1, 1});
         step(40);
     }
     require(screen_ == EMPIRES_CHAMBER, "Touch did not dismiss the tutorial");
     mark("06-chamber");
+    for (const std::string_view role : {"explorer", "actor", "artifact", "hud-part"})
+        require(std::ranges::any_of(game_.scene().objects(),
+            [&](const auto& object) { return object.role == role; }), "Required chamber object was absent");
     click(EMPIRES_MENU_TAB, 2);
     require(screen_ == EMPIRES_OPEN_MENU, "Menu bar did not open Options");
     mark("07-menu");
@@ -155,18 +185,20 @@ void Host::prove_touch(const fs::path& out)
     touch(touch_->screen(2), 20);
     step(35);
     require(std::ranges::count(cues_, 12) > 0, "The Jump touch button did not trigger a player jump");
+    require(moving_frames_ > 0, "Engine sampling did not change any sprite pixels between ticks");
     cues_.clear();
     touch(touch_->screen(1), 15);
     step(40);
     require(std::ranges::any_of(cues_, [](int cue) { return cue == 0 || cue == 16 || cue == 17 || cue == 20 || cue == 23; }),
             "The Use touch button did not trigger a tool");
-    click(EMPIRES_MENU_TAB, 1);
-    const auto exit_row = std::find_if(targets_.rbegin(), targets_.rend(), [](auto t) { return t.kind == EMPIRES_MENU_ROW; });
-    require(exit_row != targets_.rend(), "File menu rows were not published");
-    click(EMPIRES_MENU_ROW, exit_row->item);
+    back();
     step(12);
-    require(screen_ == EMPIRES_DIALOG, "File menu did not open the exit dialog");
-    click(EMPIRES_DIALOG_BUTTON, 1);
+    require(screen_ == EMPIRES_DIALOG, "Android Back in the chamber did not open the exit dialog");
+    mark("10-exit-dialog");
+    const auto yes = std::ranges::find_if(targets_, [](auto t) { return t.kind == EMPIRES_DIALOG_BUTTON && t.item == 1; });
+    require(yes != targets_.end(), "Exit dialog did not publish Yes");
+    touch({int(picture_bounds_.x + picture_bounds_.w * (yes->x + yes->width / 2.f) / 320),
+           int(picture_bounds_.y + picture_bounds_.h * (yes->y + yes->height + 4.f) / 200), 1, 1});
     step(50);
     require(done_, "Touch did not confirm Exit and Save");
     Saves::Payload payload;

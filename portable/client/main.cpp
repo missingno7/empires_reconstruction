@@ -14,6 +14,7 @@
 #include <definitive/touch_stick_draw.hpp>
 #include <definitive/virtual_keys.hpp>
 #include <definitive/sdl_touch_metrics.hpp>
+#include <definitive/bitmap_touch.hpp>
 #include <charconv>
 #include <iostream>
 #ifdef EMPIRES_TOUCH_PROOF
@@ -121,7 +122,11 @@ class Host {
     std::optional<std::pair<Uint64, unsigned>> dragged_piece_;
     std::optional<std::pair<def::FramePoint, unsigned>> puzzle_drop_;
     bool touch_layout_{}, remove_layout_{}, done_{};
+    int minimum_target_ = 36, label_scale_ = 1;
     unsigned frames_{};
+#ifdef EMPIRES_TOUCH_PROOF
+    unsigned moving_frames_{};
+#endif
     Session& game_;
     Saves& saves_;
     bool mute_;
@@ -168,6 +173,7 @@ class Host {
             {value, "Fullscreen", config_.fullscreen ? "On" : "Off"},
             {value, "Integer scaling", config_.integer_scale ? "On" : "Off"},
             {value, "Touch controls", config_.touch ? "On" : "Off"},
+            {value, "Smooth motion", config_.smooth_motion ? "On" : "Off"},
             {action, "Resume"}, {action, "Quit"}}}});
     }
 
@@ -183,8 +189,9 @@ class Host {
         case 2: if (display_.set_fullscreen(!config_.fullscreen)) config_.fullscreen = !config_.fullscreen; break;
         case 3: config_.integer_scale = !config_.integer_scale; break;
         case 4: config_.touch = !config_.touch; break;
-        case 5: toggle_menu(); return;
-        case 6: done_ = true; return;
+        case 5: config_.smooth_motion = !config_.smooth_motion; break;
+        case 6: toggle_menu(); return;
+        case 7: done_ = true; return;
         }
         game_.audio.volumes(config_.music, config_.effects);
         config_.store(config_path_);
@@ -200,11 +207,24 @@ class Host {
         return button == targets_.end() ? std::optional<std::size_t>{} : std::size_t(button - targets_.begin());
     }
 
-    def::Box remove_box() const { return {safe_.w / 2 - 68, safe_.h - 30, 136, 26}; }
+    def::Box remove_box() const
+    {
+        const int width = 8 * 13 * label_scale_ + 16;
+        const int picture_right = int(picture_bounds_.x + picture_bounds_.w);
+        if (safe_.w - picture_right >= width + 8)
+            return {safe_.w - width - 4, safe_.h / 2, width, minimum_target_};
+        return {picture_right - width - int(picture_bounds_.w * .12),
+                int(picture_bounds_.y + picture_bounds_.h * .20) - minimum_target_ / 2,
+                width, minimum_target_};
+    }
     def::Box rotate_box() const
     {
-        return {int(picture_bounds_.x + picture_bounds_.w) - 84,
-                int(picture_bounds_.y + picture_bounds_.h) - 22, 80, 20};
+        const int right = int(picture_bounds_.x + picture_bounds_.w);
+        const int w = std::max(minimum_target_, 48 * label_scale_ + 16);
+        if (safe_.w - right >= w + 8)
+            return {right + (safe_.w - right - w) / 2, safe_.h / 2, w, minimum_target_};
+        return {right - w - 4, int(picture_bounds_.y + picture_bounds_.h) - minimum_target_ - 4,
+                w, minimum_target_};
     }
 
     def::Box keyboard_row(std::size_t row, int columns) const
@@ -226,6 +246,7 @@ class Host {
 
     std::optional<std::size_t> hit_target(int x, int y) const
     {
+        if (screen_ == EMPIRES_DIALOG && targets_.size() == 1) return 0;
         const auto point = picture_bounds_.point(320, 200, float(x), float(y));
         if (!point || point->x < 0 || point->y < 0 || point->x >= 320 || point->y >= 200) return {};
         return hit_target(*point);
@@ -237,6 +258,18 @@ class Host {
         for (std::size_t i = 0; i < targets_.size(); ++i) {
             const auto& t = targets_[i];
             if (def::Box{t.x, t.y, t.width, t.height}.contains(int(point.x), int(point.y))) return i;
+        }
+        if (screen_ == EMPIRES_DIALOG && targets_.size() == 2) {
+            std::optional<std::size_t> nearest;
+            float distance = 9 * 9;
+            for (std::size_t i = 0; i < targets_.size(); ++i) {
+                const auto& t = targets_[i];
+                if (t.kind != EMPIRES_DIALOG_BUTTON) continue;
+                const float dx = point.x - std::clamp(point.x, float(t.x), float(t.x + t.width));
+                const float dy = point.y - std::clamp(point.y, float(t.y), float(t.y + t.height));
+                if (dx * dx + dy * dy < distance) { distance = dx * dx + dy * dy; nearest = i; }
+            }
+            return nearest;
         }
         return {};
     }
@@ -308,6 +341,11 @@ class Host {
         if (lifecycle.redraw) { picture_.invalidate(); overlay_.invalidate(); sync_pause(); }
         if (const auto p = def::sdl::pointer(display_.renderer(), e)) { pointer(*p); return; }
         const int device = pads_.route(e);
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
+            if (menu_.is_open() || screen_ == EMPIRES_TITLE) toggle_menu();
+            else if (!pauses_) tap(EMPIRES_CANCEL);
+            return;
+        }
         if ((e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F10 && !e.key.repeat) ||
             (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START)) {
             toggle_menu();
@@ -336,11 +374,16 @@ class Host {
         if (e.type == SDL_EVENT_TEXT_INPUT) {
             for (const unsigned char c : std::string_view(e.text.text))
                 if (c >= 32 && c <= 126 && c != ' ') tap(EMPIRES_TEXT, c);
+#ifdef __ANDROID__
+        } else if (e.type == SDL_EVENT_KEY_DOWN && !SDL_TextInputActive(display_.window()) &&
+                   e.key.key >= 33 && e.key.key <= 126 && !(e.key.mod & SDL_KMOD_CTRL)) {
+            tap(EMPIRES_TEXT, static_cast<std::uint8_t>(e.key.key));
+#endif
         } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
                    (e.key.mod & SDL_KMOD_CTRL) && e.key.scancode == SDL_SCANCODE_R) {
             tap(EMPIRES_TEXT, 18);
         } else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) &&
-                   e.key.scancode >= SDL_SCANCODE_F1 && e.key.scancode <= SDL_SCANCODE_F9 && !e.key.repeat) {
+                   e.key.scancode >= SDL_SCANCODE_F1 && e.key.scancode <= SDL_SCANCODE_F3 && !e.key.repeat) {
             actions_.push_back({EMPIRES_MENU, e.type == SDL_EVENT_KEY_DOWN,
                                 static_cast<std::uint8_t>(e.key.scancode - SDL_SCANCODE_F1 + 1)});
         } else {
@@ -351,7 +394,11 @@ class Host {
         }
     }
 
-    def::Box settings_box() const { return {safe_.w - 96, 4, 92, 26}; }
+    def::Box settings_box() const
+    {
+        const int w = 64 * label_scale_ + 16;
+        return {safe_.w - w - 4, 4, w, minimum_target_};
+    }
 
     void touch_layout(def::Box screen, def::FrameScale scale)
     {
@@ -366,35 +413,43 @@ class Host {
         if (safe_.w <= 0 || safe_.h <= 0) return;
         input_.cancel_pointers();
         edges();
+        const double dpi = def::sdl::touch_pixels_per_mm(display_.window());
+        const double pitch = dpi > 0 ? dpi : std::max(3.78, screen.h / 150.0);
+        minimum_target_ = std::min(int(std::ceil(9 * pitch)), std::max(20, screen.w / 10 - 2));
+        label_scale_ = std::max(1, int(std::round(2.8 * pitch / 8.0)));
         def::Box available = screen;
-        const int keyboard_height = std::min(screen.h / 3, screen.w / 4);
+        const int keyboard_height = std::min(screen.h / 2, std::max(screen.h / 3, 5 * (minimum_target_ + 2)));
         if (config_.touch && name_entry()) available.h -= keyboard_height + 6;
-        if (remove) available.h -= 34;
-        if (chamber_controls()) {
-            const int gutter = std::min(screen.w / 6, screen.h / 5);
-            available.x += gutter;
-            available.w -= gutter * 2;
-        }
         picture_bounds_ = def::project_frame(available, 320, 200, 1, scale, def::FrameAlignment::pixel);
-        const auto picture = def::fit_frame(available, 320, 200, 1, scale);
-        constexpr std::array size{.15f, .17f};
-        auto boxes = def::touch::thumb_controls(screen, picture, size);
-        const int side = std::min(screen.w, screen.h) / 5;
-        boxes.insert(boxes.begin(), {8, screen.h - side - 8, side, side});
-        touch_.emplace(screen, std::move(boxes));
+        const int size = std::max(minimum_target_, int(screen.h * .115));
+        const int gap = std::max(4, size / 9);
+        const int right = int(picture_bounds_.x + picture_bounds_.w);
+        const bool beside = screen.w - right >= size + 2 * gap;
+        const int x = beside ? (screen.w + right - size) / 2 : right - size - gap;
+        // The chamber HUD begins at logical row 162. Keep the whole button above it.
+        const int bottom = int(picture_bounds_.y + picture_bounds_.h * (162.0 / 200)) - gap;
+        const int side = std::max(size, std::min(screen.w, screen.h) / 6);
+        touch_.emplace(screen, std::vector<def::Box>{{gap, bottom - side, side, side},
+                           {x, bottom - size, size, size}, {x, bottom - size * 2 - gap, size, size}},
+                       std::vector<def::TouchShape>(3, def::TouchShape::round));
         touch_->project(screen, 1);
-        const int keyboard_width = std::min(screen.w - 8, screen.h * 2);
+        const int keyboard_width = std::min(screen.w - 8, std::max(screen.h * 2, 10 * (minimum_target_ + 2)));
         keyboard_area_ = {(screen.w - keyboard_width) / 2, screen.h - keyboard_height - 4,
                           keyboard_width, keyboard_height};
         canvas_.resize(screen.w, screen.h);
     }
 
-    void button(def::Box box, std::string_view label)
+    void button(def::Box box, std::string_view label, bool round = false)
     {
-        canvas_.fill(box, 0x95253546);
-        canvas_.frame(box, 0xff9fb5c5);
+        if (round) {
+            const auto c = def::touch::circle_in(box);
+            def::touch::paint_circle(canvas_, c.x, c.y, c.radius, std::max(1.0, c.radius * .035), 0x70303c4e, 0xaaffffff);
+        } else {
+            canvas_.fill(box, 0xcb253546);
+            canvas_.frame(box, 0xff9fb5c5, std::max(1, label_scale_ / 2));
+        }
         const int width = def::Canvas8::text_width(label);
-        const int scale = std::clamp(std::min((box.w - 6) / width, box.h / 16), 1, 2);
+        const int scale = std::max(1, std::min({(box.w - 6) / width, box.h / 14, label_scale_}));
         canvas_.text(box.x + (box.w - scale * width) / 2, box.y + box.h / 2 - 4 * scale,
                      label, 0xffffffff, scale);
     }
@@ -404,9 +459,9 @@ class Host {
         canvas_.clear();
         if (menu_.is_open()) {
             def::MenuStyle style;
-            style.row_height = config_.touch ? 22 : 16;
+            style.row_height = config_.touch ? minimum_target_ : 16;
             style.touch = config_.touch;
-            if (style.touch) style.pixels_per_mm = def::sdl::touch_pixels_per_mm(display_.window());
+            style.autosize = config_.touch;
             menu_.layout(safe_, style);
             canvas_.paint(menu_.draw(safe_, "Ancient Empires"));
         } else if (remove_action()) {
@@ -428,7 +483,7 @@ class Host {
                     stick = {false, home.x, home.y, home.x, home.y, home.radius, true};
                 }
                 canvas_.paint(def::touch::stick_drawing(stick));
-                for (std::size_t i = 0; i < labels.size(); ++i) button(touch_->screen(i + 1), labels[i]);
+                for (std::size_t i = 0; i < labels.size(); ++i) button(touch_->screen(i + 1), labels[i], true);
             } else if (screen_ == EMPIRES_PUZZLE) {
                 for (const auto& target : targets_)
                     if (target.kind == EMPIRES_ROTATE_PIECE)
@@ -447,7 +502,7 @@ class Host {
         const auto renderer = display_.renderer();
         if (!SDL_GetCurrentRenderOutputSize(renderer, &w, &h) || w <= 0 || h <= 0) return;
         touch_layout({0, 0, w, h}, config_.integer_scale ? def::FrameScale::integer : def::FrameScale::fit);
-        const auto frame = game_.picture();
+        const auto frame = game_.picture(double(clock_.target()) + clock_.fraction(), config_.smooth_motion);
         picture_.upload_xrgb(frame.width, frame.height, frame.xrgb, def::Filter::Nearest, false, frame.serial);
         const SDL_FRect destination{picture_bounds_.x, picture_bounds_.y, picture_bounds_.w, picture_bounds_.h};
         if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||
@@ -459,6 +514,11 @@ class Host {
     {
 #ifdef EMPIRES_TOUCH_PROOF
         const auto& publication = game_.advance(tick, actions_, [&](const auto& f) { inspect(f); });
+        if (publication.screen == EMPIRES_CHAMBER && publication.scene && publication.scene->drawable) {
+            const auto native = game_.picture(tick, false);
+            const auto sampled = game_.picture(tick, true);
+            if (!std::ranges::equal(native.xrgb, sampled.xrgb)) ++moving_frames_;
+        }
 #else
         const auto& publication = game_.advance(tick, actions_);
 #endif
@@ -506,13 +566,18 @@ public:
     {
         if (config_.fullscreen && !display_.set_fullscreen(true)) config_.fullscreen = false;
         def::sdl::enumerate_gamepads([&](auto id) { pads_.connect(id); });
-        // The game also asks for letters outside name entry, such as Y/N and puzzle rotation.
-        const auto text_input = SDL_CreateProperties();
-        SDL_SetBooleanProperty(text_input, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
-        SDL_SetBooleanProperty(text_input, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
-        SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
-        SDL_StartTextInputWithProperties(display_.window(), text_input);
-        SDL_DestroyProperties(text_input);
+        // The Android game uses its own keyboard, so the activity never
+        // requests an IME or its insets while following the import picker.
+#ifdef __ANDROID__
+        if (!SDL_HasScreenKeyboardSupport())
+#endif
+        {
+            const auto text_input = SDL_CreateProperties();
+            SDL_SetBooleanProperty(text_input, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+            SDL_SetBooleanProperty(text_input, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+            SDL_StartTextInputWithProperties(display_.window(), text_input);
+            SDL_DestroyProperties(text_input);
+        }
         menu_rows();
         game_.audio.volumes(config_.music, config_.effects);
         sync_pause();
@@ -548,9 +613,10 @@ int main(int argc, char** argv)
             tape.open(argv[3]);
             if (!(tape >> seed >> stop)) throw std::runtime_error("Invalid puzzle tape");
         }
-        Session game({argv[1], static_cast<std::uint16_t>(seed), nullptr, nullptr, EMPIRES_SPEAKER, false});
+        Session game({argv[1], static_cast<std::uint16_t>(seed), nullptr, nullptr, EMPIRES_SPEAKER, false, true});
         Settings config;
         config.touch = true;
+        config.smooth_motion = false;
         Host host(config, out / "empires.json", game, saves, opt);
         if (argc == 4) host.prove_puzzle(out, tape, stop);
         else host.prove_touch(out);
@@ -563,6 +629,8 @@ int main(int argc, char** argv)
             return 0;
         }
         def::sdl::separate_pointer_devices();
+        SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+        SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
         def::sdl::Runtime sdl{SDL_INIT_VIDEO | SDL_INIT_AUDIO, "Ancient Empires"};
         def::sdl::init_gamepads();
         const auto base = def::sdl::base_path();
@@ -591,7 +659,7 @@ int main(int argc, char** argv)
         config.touch |= opt.touch || def::sdl::has_touchscreen();
         const auto assets = config.assets.string();
         const empires_session_config start{assets.c_str(), static_cast<std::uint16_t>(SDL_GetTicks()),
-            saves.get(GAME_SAVE_ACTIVE), saves.get(GAME_SAVE_TRANSFER), opt.sound, !opt.mute};
+            saves.get(GAME_SAVE_ACTIVE), saves.get(GAME_SAVE_TRANSFER), opt.sound, !opt.mute, true};
         Session game(start);
         saves.migrate();
         Host host(config, config_path, game, saves, opt);

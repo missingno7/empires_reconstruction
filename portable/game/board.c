@@ -37,7 +37,6 @@
  * every `dst = src;` below is written that way.
  */
 #include "game.h"
-#include "gfx_tween.h"
 
 static void board_platform_copy_visible(int index, dos_int x, dos_int y, const uint8_t *bitmap)
 {
@@ -46,9 +45,9 @@ static void board_platform_copy_visible(int index, dos_int x, dos_int y, const u
      * this call.  Draw the platform once in screen space so tween capture
      * sees the real background underneath it, not the platform copied from
      * the source buffer. */
-    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_PLATFORM(index);
+    game_active_session()->surface.object_tag = (SCENE_PLATFORM + index);
     gfx_copy_rect(x, y, bitmap, 0);
-    game_active_session()->surface.tween_tag = 0;
+    game_active_session()->surface.object_tag = 0;
 }
 
 /* ---- F_200F (original code at 0x200F) ---- */
@@ -651,6 +650,7 @@ void board_record_index_select(struct beam_plane *beam)
 {
     struct surface_state *surface = &game_active_session()->surface;
     struct board_state *board = &game_active_session()->board;
+    game_scene_cut();
     board->room = (dos_char *)&board->layout.rooms[board->room_index];
     board_redraw_paint(beam);
     surface->dirty_next = game_active_session()->archive.record;

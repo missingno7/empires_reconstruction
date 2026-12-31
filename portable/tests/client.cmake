@@ -10,6 +10,9 @@ if(TARGET empires_client)
   add_test(NAME client_storage COMMAND probe_empires_client --storage
     "${CMAKE_CURRENT_BINARY_DIR}/client-storage")
   add_test(NAME client_text COMMAND probe_empires_client --text)
+  add_executable(probe_empires_scene dos_route/probe_scene.cpp)
+  target_link_libraries(probe_empires_scene PRIVATE empires_client)
+  add_test(NAME client_scene COMMAND probe_empires_scene)
   if(EXISTS "${EMPIRES_ASSET_DIR}/AE000.DAT" AND EXISTS "${EMPIRES_ASSET_DIR}/AE001.DAT")
     add_test(NAME client_window COMMAND empires_definitive --assets "${EMPIRES_ASSET_DIR}"
       --windowed --touch --frames 45)

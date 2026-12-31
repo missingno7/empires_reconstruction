@@ -15,7 +15,6 @@
  * bound of 1 byte is unsafe until the generator is fixed.
  */
 #include "game.h"
-#include "gfx_tween.h"
 #include "raycast.h"
 #include "game_wait.h"
 
@@ -302,6 +301,7 @@ dos_int level_run_loop(struct game_session *game)
     dos_int key, hit, last, remaining, ended, delay, hurt, once;
     dos_int i, direction;
 
+    game_scene_cut();
     game_ui_chamber();
     game->board.chapter_actor = hurt = delay = ended = last = game->raycast.active = 0;
     once = game->board.chapter_switch = game->surface.queue_dirty = 1;
@@ -371,15 +371,15 @@ dos_int level_run_loop(struct game_session *game)
             game->player.animation_frame = (direction & 1) + 10;
         } else if (!(shadow_bitmap_hit_test(game->player.x + 8, game->player.y + 40, 9) & 7)) {
             game->player.y += ((game->player.y + 48) / 8) * 8 - (game->player.y + 40); game->player.falling = 0;
-            game->player.animation_frame = (direction & 1) + 10; sound_cue_request(11);
+            game->player.animation_frame = (direction & 1) + 10; game_scene_cue(11, SCENE_PLAYER);
         } else if (key == 32) {
             if (hud_tab_get() == 1) {
                 if (!(shadow_bitmap_hit_test(game->player.x + 8, game->player.y - 1, 9) & 7)) {
-                    sound_cue_request(16); game->player.jump_remaining = 8; game->player.animation_frame = 9; game->player.move_step = direction ? 8 : 4;
+                    game_scene_cue(16, SCENE_PLAYER); game->player.jump_remaining = 8; game->player.animation_frame = 9; game->player.move_step = direction ? 8 : 4;
                 } else goto walk;
             } else goto walk;
         } else if (game->keyboard.up && game->keyboard.up_released && !(shadow_bitmap_hit_test(game->player.x + 8, game->player.y - 1, 9) & 7)) {
-            game->keyboard.up_released = 0; game->player.jump_remaining = 5; game->player.animation_frame = 9; game->player.move_step = direction ? 8 : 4; sound_cue_request(12);
+            game->keyboard.up_released = 0; game->player.jump_remaining = 5; game->player.animation_frame = 9; game->player.move_step = direction ? 8 : 4; game_scene_cue(12, SCENE_PLAYER);
         } else {
 walk:
             if (direction) { if (game->player.animation_frame > 8) game->player.animation_frame = 1; } else game->player.animation_frame = 0;
@@ -390,11 +390,11 @@ walk:
         }
         if (key == 32) {
             if ((i = hud_tab_get()) == 2 && !game->hud.scroll_cooldown) {
-                if (hud_scroll_move(-1) != -1) { game->hud.scroll_cooldown = 58; hurt = 0; sound_cue_request(0); }
-                else sound_cue_request(17);
+                if (hud_scroll_move(-1) != -1) { game->hud.scroll_cooldown = 58; hurt = 0; game_scene_cue(0, SCENE_PLAYER); }
+                else game_scene_cue(17, SCENE_PLAYER);
             } else if (!i) {
-                if (!game->raycast.active) { cursor_trail_arm(); sound_cue_request(20); }
-                else sound_cue_request(23);
+                if (!game->raycast.active) { cursor_trail_arm(); game_scene_cue(20, SCENE_PLAYER); }
+                else game_scene_cue(23, SCENE_PLAYER);
             }
         }
         if (game->hud.scroll_cooldown == 1) game->hud.scroll_cooldown = 0;
@@ -414,7 +414,7 @@ walk:
         raycast_verify_board(&game->beam);
 #endif
         if (game->raycast.active) board_raycast_step(&game->beam);
-        game->surface.tween_tag = GFX_TWEEN_TAG_PLAYER;   /* frame interpolation: the player draws below (observer tag, see gfx_tween.h) */
+        game->surface.object_tag = SCENE_PLAYER;
         if (hurt) {
             hurt--;
             if (hurt > 26) gfx_copy_rect(game->player.x, game->player.y, (const uint8_t *)(game->board.player_sprites + 14828), game->player.facing_left);
@@ -424,12 +424,12 @@ walk:
             gfx_copy_rect(game->player.x, game->player.y, (const uint8_t *)(game->board.player_sprites + game->player.animation_frame * 674), game->player.facing_left);
         } else if (hit > 4 && hit <= 11) {
             gfx_copy_rect(game->player.x, game->player.y, (const uint8_t *)(game->board.player_sprites + 14828), game->player.facing_left);
-            game->surface.tween_tag = 0;
-            hurt = 30; sound_cue_request(1); rect_queue_flush(); game->surface.queue_dirty = 0;
+            game->surface.object_tag = 0;
+            hurt = 30; game_scene_cue(1, SCENE_PLAYER); rect_queue_flush(); game->surface.queue_dirty = 0;
             if (energy_adjust(-2) <= 0) { board_record_complete(); return 0; }
             game->surface.queue_dirty = 1; goto frame_end;
         } else gfx_copy_rect(game->player.x, game->player.y, (const uint8_t *)(game->board.player_sprites + game->player.animation_frame * 674), game->player.facing_left);
-        game->surface.tween_tag = 0;
+        game->surface.object_tag = 0;
         if (hit == 13) {
             if (timer_poll() > deadline) {   /* busy-poll site: see timer_poll() */
                 game->player.jump_remaining = game->board.actors.table.entries[13].flag = 0;

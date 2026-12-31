@@ -27,6 +27,9 @@
  */
 #include "game.h"
 #include "asm_boardcol.h"
+#ifdef EMPIRES_ROUTE_OBSERVERS
+#include "material_observer.h"
+#endif
 
 dos_int board_collision_span_or(dos_int x, dos_int y, dos_int h)
 {
@@ -67,6 +70,9 @@ dos_int board_collision_span_or(dos_int x, dos_int y, dos_int h)
 
     offset = dos_add16(dos_mul16(row_base, BOARD_COLLISION_ROW_STRIDE), col);
     p = board_records + offset;
+#ifdef EMPIRES_ROUTE_OBSERVERS
+    route_board_probe(true, (const uint8_t *)p, rows);
+#endif
 
     acc = 0;
     do {

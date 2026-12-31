@@ -110,10 +110,10 @@ dos_int puzzle_run(void)
    case 0x14b:if(--puzzle_cursor_col<0) puzzle_cursor_col=5;break;
    case 0x14d:if(++puzzle_cursor_col>=6) puzzle_cursor_col=0;break;
    case 13:
-    if(puzzle_grid[puzzle_cursor_row][puzzle_cursor_col].kind==-1) stream_control_block_arm(23);
+    if(puzzle_grid[puzzle_cursor_row][puzzle_cursor_col].kind==-1) sound_cue_request(23);
     else {
      GC132=puzzle_grid[puzzle_cursor_row][puzzle_cursor_col];puzzle_grid[puzzle_cursor_row][puzzle_cursor_col].kind=-1;
-     redraw=1;flash=1;timer_deadline_arm(118);stream_control_block_arm(14);f9402(1);
+     redraw=1;flash=1;timer_deadline_arm(118);sound_cue_request(14);f9402(1);
     }
     break;
    case 27:player_select_restart_confirm();break;
@@ -140,15 +140,15 @@ dos_int puzzle_run(void)
     case 0x14d:if(++puzzle_cursor_col>=6) puzzle_cursor_col=0;break;
     case 'F':case 'f':if(slot_is_new_game()) {if(++GC132.rot>3) GC132.rot=0;}break;
     case 13:
-     if(puzzle_grid[puzzle_cursor_row][puzzle_cursor_col].kind!=-1) stream_control_block_arm(23);
-     else {puzzle_grid[puzzle_cursor_row][puzzle_cursor_col]=GC132;GC132.kind=-1;stream_control_block_arm(26);f9402(0);}
+     if(puzzle_grid[puzzle_cursor_row][puzzle_cursor_col].kind!=-1) sound_cue_request(23);
+     else {puzzle_grid[puzzle_cursor_row][puzzle_cursor_col]=GC132;GC132.kind=-1;sound_cue_request(26);f9402(0);}
      break;
     case 27:player_select_restart_confirm();break;
     }
     if(GC132.kind!=-1) {puzzle_cell_backing_swap(row,col,0,1);puzzle_clear_cell(row,col);}
     else {
      puzzle_cell_backing_swap(row,col,1,1);puzzle_clear_cell(row,col);
-     if((puzzle_solved_flag=(dos_char)puzzle_check_solved())) {keyboard_buffer_drain();f9440(stage);puzzle_draw_tray_piece(level);sound_stop_reset();stream_control_block_arm(27);}
+     if((puzzle_solved_flag=(dos_char)puzzle_check_solved())) {keyboard_buffer_drain();f9440(stage);puzzle_draw_tray_piece(level);sound_stop_reset();sound_cue_request(27);}
     }
     redraw=1;
    }

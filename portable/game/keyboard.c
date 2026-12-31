@@ -295,24 +295,30 @@ dos_int keyboard_poll_nonblocking(void)
 }
 
 /* ---- F_6B66: keyboard_buffer_drain ---- */
+#ifdef EMPIRES_ROUTE_OBSERVERS
 static input_drain_observer_fn drain_observer;
 
 void input_set_drain_observer(input_drain_observer_fn observer)
 {
     drain_observer = observer;
 }
+#endif
 
 void keyboard_buffer_drain(void)
 {
     uint8_t ascii, scan;
 
     for (;;) {
+#ifdef EMPIRES_ROUTE_OBSERVERS
         if (drain_observer)
             drain_observer(false, 0);
+#endif
         if (!keyboard_poll_nonblocking())
             break;
         fifo_pop(&ascii, &scan);
+#ifdef EMPIRES_ROUTE_OBSERVERS
         if (drain_observer)
             drain_observer(true, (dos_uint)(((unsigned)scan << 8) | ascii));
+#endif
     }
 }

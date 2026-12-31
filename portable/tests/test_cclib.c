@@ -2,6 +2,7 @@
  * portable/compat/cclib.c (Turbo C 2.0 CC.LIB semantics).
  */
 #include "cclib.h"
+#include "game_random.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -69,6 +70,23 @@ static void test_srand_different_seed_diverges(void)
 {
     srand(42);
     CHECK(rand() != 346);
+}
+
+static void test_interleaved_random_streams(void)
+{
+    uint16_t expected[2][8];
+    struct game_random stream[2];
+    const uint16_t seeds[] = {42, 0};
+    for (size_t s = 0; s < 2; ++s) {
+        srand(seeds[s]);
+        for (size_t i = 0; i < 8; ++i)
+            expected[s][i] = (uint16_t)rand();
+        game_random_seed(&stream[s], seeds[s]);
+    }
+    for (size_t i = 0; i < 8; ++i) {
+        CHECK(game_random_next(&stream[0]) == expected[0][i]);
+        CHECK(game_random_next(&stream[1]) == expected[1][i]);
+    }
 }
 
 static void test_itoa_basic(void)
@@ -146,6 +164,7 @@ int main(void)
     test_rand_sequence_default_seed();
     test_srand_reseed_matches_default();
     test_srand_different_seed_diverges();
+    test_interleaved_random_streams();
     test_itoa_basic();
     test_itoa_radix();
     test_itoa_int16_min();

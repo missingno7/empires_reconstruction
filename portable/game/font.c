@@ -80,18 +80,64 @@ dos_int text_line_width(dos_char *s)
 /* ---- F_6D3C (original code at 0x6D3C) ---- */
 /* F_6D3C -- draw a NUL-terminated far string, advancing x by whatever gfx_draw_char
    returns per glyph and wrapping to the left margin on CR or LF. */
-void text_draw_wrapped(dos_int x, dos_int y, dos_char *s)
+static game_text_sink text_sink;
+static void *text_context;
+
+void game_text_set_sink(game_text_sink sink, void *context)
+{
+    text_sink = sink;
+    text_context = context;
+}
+
+static void publish_line(enum game_text_role role, dos_int x, dos_int y,
+                         const dos_char *text, size_t length)
+{
+    if (!text_sink)
+        return;
+    int width = 0;
+    size_t count = 0;
+    while (count < length && text[count] && text[count] != '\r' && text[count] != '\n') {
+        width += gc0e0[gc0e4 + (uint8_t)text[count]];
+        ++count;
+    }
+    const struct game_text_run run = {
+        .role = role, .glyphs = (const uint8_t *)text, .length = count, .revealed = count,
+        .x = x, .y = y, .width = width, .height = dialog_line_height,
+        .font = gc0ea, .color = (dos_uint)cur_color_index_get(), .palette_index = (uint8_t)result,
+    };
+    text_sink(text_context, &run);
+}
+
+static void draw_text(enum game_text_role role, dos_int x, dos_int y,
+                      const dos_char *s, size_t first_line_limit)
 {
     dos_char c;
     dos_int px;
 
     px = x;
+    publish_line(role, x, y, s, first_line_limit);
     while ((c = *s++) != 0) {
         if (c == 0xa || c == 0xd) {
             y += dialog_line_height;
             px = x;
+            publish_line(role, x, y, s, SIZE_MAX);
         } else {
             px += gfx_draw_char(px, y, c);
         }
     }
+}
+
+void game_text_draw(enum game_text_role role, dos_int x, dos_int y, const dos_char *s)
+{
+    draw_text(role, x, y, s, SIZE_MAX);
+}
+
+void game_text_draw_entry(dos_int x, dos_int y, const dos_char *s, size_t typed)
+{
+    draw_text(GAME_TEXT_PLAYER_ENTRY, x, y, s, typed);
+}
+
+void text_draw_wrapped(dos_int x, dos_int y, dos_char *s)
+{
+    game_text_draw(GAME_TEXT_GENERIC, x, y, s);
 }

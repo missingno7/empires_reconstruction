@@ -196,7 +196,7 @@ void board_scan_wipe_effect(dos_int i)
 
     sound_stop_reset();
     hud_scroll_cooldown_ticks = 0;
-    stream_control_block_arm(0x0d);
+    sound_cue_request(0x0d);
     g96 = 0x190;
     board_redraw_view();
     gbc = 1;
@@ -223,7 +223,7 @@ void board_scan_wipe_effect(dos_int i)
         timer_deadline_wait();
     }
     gbc = 0;
-    stream_control_block_arm(0x0d);
+    sound_cue_request(0x0d);
     for (k = 3; k >= 0; k--) {
         timer_deadline_arm(0x18);
         gfx_blit_bitmap(xa[i], ya[i], cel + (size_t)k * 0x319);
@@ -711,9 +711,9 @@ void board_run_unit_script(dos_uchar *s)
             g96 = 0x9f;
             gfx_wipe_rect(x, y + 0xb8, 0x18, 9, x, y);
         }
-        stream_control_block_arm(8);
+        sound_cue_request(8);
     } else if (s[1] == 2)
-        stream_control_block_arm(0x16);
+        sound_cue_request(0x16);
     s += i = 5;
     for (; i < n; i++, s++) {
         c = *s;
@@ -790,7 +790,7 @@ void board_advance_unit_moves(dos_int a)
     dos_int u, k;
 
     g96 = 0x190;
-    stream_control_block_arm(0xa);
+    sound_cue_request(0xa);
     a++;
     n = *g96ea;
     p = g96ea + 1;

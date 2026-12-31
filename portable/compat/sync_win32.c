@@ -5,6 +5,27 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdlib.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+
+int16_t sync_load_i16(int16_t *value)
+{
+#ifdef _MSC_VER
+    return _InterlockedCompareExchange16(value, 0, 0);
+#else
+    return __atomic_load_n(value, __ATOMIC_SEQ_CST);
+#endif
+}
+
+void sync_store_i16(int16_t *value, int16_t next)
+{
+#ifdef _MSC_VER
+    _InterlockedExchange16(value, next);
+#else
+    __atomic_store_n(value, next, __ATOMIC_SEQ_CST);
+#endif
+}
 
 void sync_mutex_init(sync_mutex *m)
 {

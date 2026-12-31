@@ -43,7 +43,7 @@ dos_int slot_list_draw(void)
         gfx_color_select(0);
         gfx_wipe_rect(0, 0x1b8 + (slot_select_error - 1) * 17, 192, 17, 66, 38);
         if (slot_select_error == 1)
-            text_draw_wrapped(43, y + 11, g1660);
+            game_text_draw(GAME_TEXT_SLOT_STATUS, 43, y + 11, g1660);
     } else if (!slot_used_count)
         hud_panel_clear();
     gfx_box(0, 0, 320, 200);
@@ -111,7 +111,7 @@ dos_int player_name_edit(void)
         gfx_color_select(15);
         gfx_clear_rect(96, 100, 100, 10);
         gfx_color_select(0);
-        text_draw_wrapped(96, 100, g12d0);
+        game_text_draw_entry(96, 100, g12d0, (size_t)i);
         gfx_box(96, 100, 100, 10);
         c = g12d0[i];
         g12d0[i] = 0;

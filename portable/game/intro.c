@@ -160,7 +160,7 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
         break;
     case -2:
         sound_stop_reset();
-        stream_control_block_arm(x);
+        sound_cue_request(x);
         break;
     default:
         if (n != 0)
@@ -329,7 +329,7 @@ top:
                 if (intro_skip_requested())
                     goto skip_intro;
                 if (display_mode == 2) gfx_color_select(5); else gfx_color_select(0xf);
-                text_draw_wrapped(8, 0x1e, t2 + ((dos_int *)t2)[k] + 2);
+                game_text_draw(GAME_TEXT_INTRO_CAPTION, 8, 0x1e, t2 + ((dos_int *)t2)[k] + 2);
                 hud_prompt_continue_draw();
                 gfx_box(0, 0, 0x140, 0xc8);
                 while (again) {
@@ -355,12 +355,11 @@ top:
         if (intro_skip_requested())
             goto skip_intro;
         g94 = 0; g9a = 0x9f; mus_flag = 1;
-        stream_control_block_arm(0x18);
+        sound_cue_request(0x18);
         intro_play_script((struct E *)(t1 + 0x344), 0xa, 0x2d, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
-        snd_on = 1;
-        sound_stop_reset();
+        sound_intro_stream_reset();
         mus_flag = 0;
         timer_wait_ticks(0xed);
         intro_play_script((struct E *)(t1 + 0x498), 0x16, 0x1e, gbfee);
@@ -371,13 +370,12 @@ top:
             goto skip_intro;
         timer_wait_ticks(0xed);
         mus_flag = 1;
-        stream_control_block_arm(0x18);
+        sound_cue_request(0x18);
         intro_play_script((struct E *)(t1 + 0x66c), 0xb, 0x28, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
         mus_flag = 0;
-        snd_on = 1;
-        sound_stop_reset();
+        sound_intro_stream_reset();
         intro_play_script((struct E *)(t1 + 0x5fa), 7, 0x1e, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
@@ -398,7 +396,7 @@ skip_intro:
     s_intro_active = false;
     sound_stop_reset();
     mus_flag = 0;
-    snd_on = 1;
+    sound_intro_stream_prime();
     g94 = 0x10; g96 = 0x9f; g98 = 4; g9a = 0x9b;
     free(t1); free(t2); free(gbfde);
     t1 = NULL;

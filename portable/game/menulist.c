@@ -36,7 +36,7 @@ void menu_list_draw(dos_int n)
             gfx_color_select(12);
             gfx_clear_rect(x, y, w + 2, 10);
             gfx_color_select(15);
-            text_draw_wrapped(++x, y, r.label);   /* r.a (+0) */
+            game_text_draw(GAME_TEXT_MENU_LABEL, ++x, y, r.label);   /* r.a (+0) */
         } else {
             for (j = 0; j < 2; j++) {
                 gfx_color_select(7);
@@ -49,7 +49,7 @@ void menu_list_draw(dos_int n)
             gfx_color_select(15);
             gfx_clear_rect(x, y, w, 9);
             gfx_color_select(0);
-            text_draw_wrapped(x, y, r.label);
+            game_text_draw(GAME_TEXT_MENU_LABEL, x, y, r.label);
         }
     }
     gfx_box(0, 0, 320, 12);

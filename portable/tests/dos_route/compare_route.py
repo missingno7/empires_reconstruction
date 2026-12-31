@@ -18,8 +18,11 @@ FIELDS = {
     "seed": ("tick", "random_state"),
     "random": ("tick", "value", "random_state"),
     "sound": ("tick", "value", "sound_pending"),
+    "sound_done": ("tick",),
     "ray_pixel": ("tick", "ray_x", "ray_y", "value"),
     "ray_hit": ("tick", "ray_x", "ray_y", "value"),
+    "board_horizontal": ("tick", "offset", "stride", "samples"),
+    "board_vertical": ("tick", "offset", "stride", "samples"),
     "save": ("tick", "node", "x", "y", "slot", "energy", "tool", "artifacts"),
 }
 
@@ -53,7 +56,8 @@ def compare(original, candidate, kinds, fields):
 
 
 def clock_tape(original, boundaries, finite_capture):
-    observed = {"palette", "box", "irq", "read", "drain", "save"}
+    observed = {"palette", "box", "irq", "read", "drain", "save", "random", "sound_done"}
+    observed |= {"board_horizontal", "board_vertical"}
     first_palette = next(e["ms"] for e in original if e["event"] == "palette")
     merged = sorted([*boundaries, *(e for e in original if e["event"] in observed)],
                     key=lambda e: e["ms"])
@@ -66,8 +70,26 @@ def clock_tape(original, boundaries, finite_capture):
         if kind in {"load", "load_done"} and event["ms"] < first_palette:
             continue
         value = 0
+        extent = 0
         if kind == "irq":
             value = event["value"] | (ASCII.get(event["value"], 0) << 8)
+            interrupted = event.get("interrupted", {})
+            if interrupted.get("cs") == 0x824:
+                ip = interrupted["ip"]
+                if interrupted["es"] == 0xA000 and ip in {0x417, 0x419, 0x41B, 0x41D}:
+                    kind = "irq_box"
+                    value |= interrupted["di"] << 16
+                elif ip in {0x8B3, 0x9AA, 0x9E9}:
+                    row, col = event["destination"]
+                    kind = "irq_bitmap" if ip == 0x8B3 else "irq_sprite"
+                    end_col = col + 2 * (interrupted["cx"] - (ip == 0x9E9))
+                    extent = end_col | ((row + interrupted["dx"]) << 16)
+                    if kind == "irq_sprite":
+                        row -= 184
+                    destination = row * 320 + col
+                    if not 0 <= destination < 65536:
+                        raise ValueError("interrupted draw outside the captured work rows")
+                    value |= destination << 16
         elif kind in {"delay", "arm", "load"}:
             value = event["arg"] & 0xFFFF
         elif kind == "intro_due":
@@ -76,9 +98,9 @@ def clock_tape(original, boundaries, finite_capture):
             value = event["value"]
         elif kind == "action":
             value = (event["action"] << 1) | event["held"]
-        yield f'{kind} {event["tick"]} {value}\n'
+        yield f'{kind} {event["tick"]} {value} {extent}\n'
     if finite_capture:
-        yield f'end {merged[-1]["tick"]} 0\n'
+        yield f'end {merged[-1]["tick"]} 0 0\n'
 
 
 def run(exe, assets, work, original, original_save=None, *, clock=None,

@@ -37,11 +37,12 @@ static bool s_manual = false;
 static int s_sound_service_enabled = -1;
 static timer_tick_observer_fn s_observer;
 static timer_frame_observer_fn s_frame_observer;
-static timer_wait_driver_fn s_wait_driver;
-
 void timer_set_tick_observer(timer_tick_observer_fn fn) { s_observer = fn; }
 void timer_set_frame_observer(timer_frame_observer_fn fn) { s_frame_observer = fn; }
+#ifdef EMPIRES_ROUTE_OBSERVERS
+static timer_wait_driver_fn s_wait_driver;
 void timer_set_wait_driver(timer_wait_driver_fn fn) { s_wait_driver = fn; }
+#endif
 
 void timer_service_tick(void)
 {
@@ -69,10 +70,12 @@ dos_ulong timer_poll_until(dos_ulong target)
 
 static void wait_until(dos_ulong deadline)
 {
+#ifdef EMPIRES_ROUTE_OBSERVERS
     if (s_wait_driver) {
         s_wait_driver(deadline);
         return;
     }
+#endif
     while (timer_ticks < deadline) {
         if (s_manual)
             timer_service_tick();

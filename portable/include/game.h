@@ -45,6 +45,7 @@ void game_main(void);   /* portable/game/game.c: the historical main() */
 #include "dosio.h"
 
 #include "game_funcs.h"
+#include "game_text.h"
 
 #include <setjmp.h>
 #include <stdlib.h>

@@ -262,7 +262,7 @@ void dialog_draw_button(dos_int n)
     gfx_bar(x + 1, y + v - 2, 1);
     gfx_bar(x + u - 2, y + 1, 1);
     gfx_bar(x + u - 2, y + v - 2, 1);
-    text_draw_wrapped(dlg_cx(n), (v - 10) / 2 + y + 1, dlg_off(n));
+    game_text_draw(GAME_TEXT_DIALOG_BUTTON, dlg_cx(n), (v - 10) / 2 + y + 1, dlg_off(n));
 }
 
 /* ---- F_8378 (original code at 0x8378) ---- */
@@ -368,19 +368,19 @@ void dialog_draw(struct dialog *p, dos_int first)
     if (p->title) {
         y += 2;
         gfx_color_select(0);
-        text_draw_wrapped(dialog_title_x, y, p->title);
+        game_text_draw(GAME_TEXT_DIALOG_TITLE, dialog_title_x, y, p->title);
         y += 11;
         gfx_color_select(0);
         gfx_bar(x, y, w);
     }
     y += dialog_text_inset_y;
     gfx_color_select(0);
-    text_draw_wrapped(x + dialog_text_inset_x2, y, p->text);
+    game_text_draw(GAME_TEXT_DIALOG_BODY, x + dialog_text_inset_x2, y, p->text);
     if (dialog_button_str) {
         gfx_color_select(0);
         gfx_bar(x, dialog_button_label_y - 2, w);
         gfx_color_select(0);
-        text_draw_wrapped(dialog_button_label_x, dialog_button_label_y, dialog_button_str_text());
+        game_text_draw(GAME_TEXT_DIALOG_BUTTON, dialog_button_label_x, dialog_button_label_y, dialog_button_str_text());
     }
     if (p->kind == 4 || p->kind == 5 || p->kind == 6) {
         gfx_color_select(0);

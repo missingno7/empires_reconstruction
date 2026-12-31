@@ -50,8 +50,10 @@ typedef enum {
 } game_action;
 bool input_action_held(game_action action);
 /* Observe drain requests and their consumed BIOS words. */
+#ifdef EMPIRES_ROUTE_OBSERVERS
 typedef void (*input_drain_observer_fn)(bool consumed, dos_uint bios_word);
 void input_set_drain_observer(input_drain_observer_fn observer);
+#endif
 
 /* ---- fed by the platform (main thread) ---- */
 /* One make/break event.  scancode = IBM set-1 code (0x01..0x58, no E0/E1

@@ -130,15 +130,15 @@ after:
                 if ((hit = board_raycast_hit_test(x, y)) == 1) {
                     raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index;
                     gc0b6 = 1;
-                    stream_control_block_arm(15);
+                    sound_cue_request(15);
                 } else if (hit == 2) {
                     raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index - 8;
                     gc0b6 = 1;
-                    stream_control_block_arm(15);
+                    sound_cue_request(15);
                 } else if (hit == 3) {
                     raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index + 8;
                     gc0b6 = 1;
-                    stream_control_block_arm(15);
+                    sound_cue_request(15);
                 }
                 if (gc0b6 != 0) {
                     while (raycast_beam_direction_index < 0) raycast_beam_direction_index += 12;
@@ -217,12 +217,14 @@ void sprite_slots_redraw(void)
 }
 
 
+#ifdef EMPIRES_ROUTE_OBSERVERS
 static raycast_sample_observer sample_observer;
 
 void raycast_set_sample_observer(raycast_sample_observer observer)
 {
     sample_observer = observer;
 }
+#endif
 
 /* ---- F_5F3C (original code at 0x5F3C) ---- */
 dos_int board_raycast_hit_test(dos_int x, dos_int y)
@@ -237,8 +239,10 @@ dos_int board_raycast_hit_test(dos_int x, dos_int y)
         case 0x8a: hit = 3; break;
         default:   hit = 0; break;
         }
+#ifdef EMPIRES_ROUTE_OBSERVERS
         if (sample_observer)
             sample_observer(x, y, (uint8_t)pixel, hit);
+#endif
         return hit;
     } else {
         x -= gc0b2;

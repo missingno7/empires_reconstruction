@@ -4,6 +4,7 @@
  * call-site table this implements.
  */
 #include "cclib.h"
+#include "game_random.h"
 
 /* ---- movmem / setmem --------------------------------------------------
  * CC.LIB's movmem handles overlap (it is literally memmove under a
@@ -38,23 +39,35 @@ void cc_setmem(void *dst, dos_uint n, dos_char val)
  *       print((seed >> 16) & 0x7fff)
  *   -> 346, 130, 10982, 1090, 11656
  */
-static dos_ulong s_rand_state = 1UL;
+static struct game_random legacy_random = {1};
+
+void game_random_seed(struct game_random *random, uint16_t seed)
+{
+    random->state = seed;
+}
+
+uint16_t game_random_next(struct game_random *random)
+{
+    random->state = random->state * UINT32_C(0x015A4E35) + 1;
+    return (uint16_t)((random->state >> 16) & 0x7fff);
+}
 
 dos_int cc_rand(void)
 {
-    s_rand_state = s_rand_state * 0x015A4E35UL + 1UL;
-    return (dos_int)((s_rand_state >> 16) & 0x7fffUL);
+    return (dos_int)game_random_next(&legacy_random);
 }
 
 void cc_srand(dos_uint seed)
 {
-    s_rand_state = seed;
+    game_random_seed(&legacy_random, seed);
 }
 
+#ifdef EMPIRES_ROUTE_OBSERVERS
 dos_ulong cc_rand_state(void)
 {
-    return s_rand_state;
+    return legacy_random.state;
 }
+#endif
 
 /* ---- itoa/ltoa/ultoa ---------------------------------------------------
  * Turbo C's non-ANSI itoa/ltoa/ultoa: lowercase digits for radix > 10;

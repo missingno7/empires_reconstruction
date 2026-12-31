@@ -280,7 +280,7 @@ static enum sprite_script_control op_call_caf1(struct actor_record *rec, dos_uin
 {
     dos_uchar op1 = sprite_script_fetch_byte_operand(si);
     (void)rec; (void)idx;
-    stream_control_block_arm((dos_int)op1);
+    sound_cue_request((dos_int)op1);
     return SS_CONTINUE;
 }
 

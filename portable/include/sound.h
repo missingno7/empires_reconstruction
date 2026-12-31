@@ -84,9 +84,17 @@ void opl_register_write(dos_int reg, dos_int val);
  * src/LEVEL.C, src/PUZZLE.C, src/ROUNDEND.C; also asm/SPRITES.ASM
  * (ASM-to-ASM, the bytecode interpreter). */
 void stream_control_block_arm(dos_int n);
+/* The driver applies the cue priority and completes the active stream. */
+void sound_cue_request(int16_t cue);
+bool sound_cue_pending(void);
+void sound_wait_for_cue(void);
+void sound_intro_stream_reset(void);
+void sound_intro_stream_prime(void);
 /* Observe every cue request, including requests made by the stream driver. */
+#ifdef EMPIRES_ROUTE_OBSERVERS
 typedef void (*sound_request_observer_fn)(dos_int cue);
 void sound_set_request_observer(sound_request_observer_fn observer);
+#endif
 
 /* F_CB48 -- clear the "stream armed" flag and invalidate the cached stream
  * index.  Callers: src/BOARD.C, src/GAME.C, src/INTRO.C, src/LEVEL.C,

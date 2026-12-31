@@ -113,7 +113,7 @@ dos_int turn_loop_run(void)
                 rect_queue_write_ptr = ui_gfx_blob;
                 gfx_wipe_rect(d, oy + 0x148, 0x10, 0x10, d, oy + 0xb8);
                 gfx_wipe_rect(d, oy + 0xb8, 0x10, 0x10, d, oy);
-                stream_control_block_arm(2);
+                sound_cue_request(2);
                 if (gb07a != 0) {
                     sprite_draw_cursor();
                     rect_queue_flush();
@@ -128,7 +128,7 @@ dos_int turn_loop_run(void)
                 board_records[0x3e7] = 0;
                 gfx_wipe_rect(d, oy + 0x148, 0x10, 0x10, d, oy + 0xb8);
                 gfx_wipe_rect(d, oy + 0xb8, 0x10, 0x10, d, oy);
-                stream_control_block_arm(3);
+                sound_cue_request(3);
             } else if (obj < 0x20) {
                 p = record_field_skip_n(obj - 8);
                 if (p[1] != 2) board_run_unit_script((dos_uchar *)p);
@@ -172,8 +172,7 @@ scanned:
         if (*record_table_root != 0) draw_queue_render();
         if (*icon_record_list_ptr != 0) icon_list_animate_draw();
         if (input_action_held(INPUT_RIGHT)) {
-            EMPIRES_TRACE("turn: right held x=%d cur=(%d,%d) coll=%d", x, cursor_x, cursor_y,
-                          board_collision_span_or(cursor_x + 0x21, cursor_y + 1, 0x27));
+            EMPIRES_TRACE("turn: right held x=%d cur=(%d,%d)", x, cursor_x, cursor_y);
             if (x == 0 || !input_action_held(INPUT_UP)) {
                 x = 0;
                 cursor_facing_left = x;
@@ -252,13 +251,13 @@ scanned:
                 cursor_y += (((cursor_y + 0x30) / 8) << 3) - (cursor_y + 0x28);
                 g732 = 0;
                 g72e = (dir & 1) + 0xa;
-                stream_control_block_arm(0xb);
+                sound_cue_request(0xb);
                 goto moved;
             }
             if (key == 0x20) {
                 if (hud_tab_get() == 1) {
                     if ((shadow_bitmap_hit_test(cursor_x + 8, cursor_y - 1, 9) & 7) == 0) {
-                        stream_control_block_arm(0x10);
+                        sound_cue_request(0x10);
                         g730 = 8;
                         g72e = 9;
                         g734 = dir ? 8 : 4;
@@ -272,7 +271,7 @@ scanned:
                     g730 = 5;
                     g72e = 9;
                     g734 = dir ? 8 : 4;
-                    stream_control_block_arm(0xc);
+                    sound_cue_request(0xc);
                     goto moved;
                 }
             }
@@ -303,16 +302,16 @@ moved:
                     if (hud_scroll_move(-1) != -1) {
                         hud_scroll_cooldown_ticks = 0x3a;
                         blink = 0;
-                        stream_control_block_arm(0);
+                        sound_cue_request(0);
                     } else {
-                        stream_control_block_arm(0x11);
+                        sound_cue_request(0x11);
                     }
             } else if (obj == 0 && x == 0) {
                 if (raycast_trail_active == 0) {
                     cursor_trail_arm();
-                    stream_control_block_arm(0x14);
+                    sound_cue_request(0x14);
                 } else {
-                    stream_control_block_arm(0x17);
+                    sound_cue_request(0x17);
                 }
             }
         }
@@ -382,7 +381,7 @@ moved:
             gfx_copy_rect(cursor_x, cursor_y, (const uint8_t *)(resource_stripe_table + 0x39ec), cursor_facing_left);
             gfx_tween_tag = 0;
             blink = 0x1e;
-            stream_control_block_arm(1);
+            sound_cue_request(1);
             rect_queue_flush();
             gbc = 0;
             if (energy_adjust(-1) == 0) {

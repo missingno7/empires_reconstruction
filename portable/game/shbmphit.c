@@ -1,5 +1,5 @@
-/* shbmphit.c -- src/SHBMPHIT.C: collision probe against the shadow bitmap
- * (`vram`, a #define alias for board_records -- game_state.h).
+/* shbmphit.c -- src/SHBMPHIT.C: horizontal probe of the active board's
+ * tile flags. The historical `vram` name aliases these same board records.
  *
  * F_1F17 -- PORT: transcribed whole-body from the inline asm (the
  * historical comment notes TC 2.01 already saves si/di itself for this
@@ -12,6 +12,9 @@
  * so the byte-significant intermediate truncations survive.
  */
 #include "game.h"
+#ifdef EMPIRES_ROUTE_OBSERVERS
+#include "material_observer.h"
+#endif
 
 dos_int shadow_bitmap_hit_test(dos_int x, dos_int y, dos_int w)
 {
@@ -24,7 +27,7 @@ dos_int shadow_bitmap_hit_test(dos_int x, dos_int y, dos_int w)
                                  * modelled literally below, not clamped to
                                  * >=1, since that is what the asm does) */
     dos_uint offset;
-    dos_uchar *si;
+    const dos_uchar *si;
     dos_uchar acc;
 
     /* L1/L2: clamp_x = x clamped to [8, 0x137]; L3/L4: clamp_y = y clamped
@@ -64,7 +67,10 @@ dos_int shadow_bitmap_hit_test(dos_int x, dos_int y, dos_int w)
     x8 = x8 - 1;   /* the `dec ax` that happens after col_count is computed */
     offset = (dos_uint)(y8 * 38 + x8);
 
-    si = (dos_uchar *)vram + offset;
+    si = (const dos_uchar *)board_records + offset;
+#ifdef EMPIRES_ROUTE_OBSERVERS
+    route_board_probe(false, si, col_count);
+#endif
 
     /* xor ax,ax; L6: or al,[si]; inc si; loop L6 -- x86 LOOP decrements cx
      * THEN tests, so the body runs once unconditionally and a col_count of

@@ -66,10 +66,11 @@ void timer_set_tick_observer(timer_tick_observer_fn fn);
  * finished frame here. */
 typedef void (*timer_frame_observer_fn)(dos_ulong now_ticks, dos_ulong deadline_ticks);
 void timer_set_frame_observer(timer_frame_observer_fn fn);
-/* An external clock driver may service a wait instead of using the default
- * manual or threaded loop. It must return with the deadline reached. */
+#ifdef EMPIRES_ROUTE_OBSERVERS
+/* Replay services the same wait from the original's clock boundaries. */
 typedef void (*timer_wait_driver_fn)(dos_ulong deadline);
 void timer_set_wait_driver(timer_wait_driver_fn fn);
+#endif
 /* Report a frame boundary explicitly (event-driven animations that poll
  * timer_ticks instead of calling timer_deadline_wait(): the intro), with
  * the tick at which the next event is due.  No effect on timing. */

@@ -225,7 +225,7 @@ void level_display_init(void)
     ((dos_uchar *)actor_state_table)[200] = 1;
     ((dos_uchar *)actor_state_table)[264] = 1;
     ((dos_uchar *)actor_state_table)[328] = 1;
-    sound_stop_reset(); mus_flag = 1; stream_control_block_arm(25);
+    sound_stop_reset(); mus_flag = 1; sound_cue_request(25);
     for (x = 118; x <= 198; x += 4) {
         timer_deadline_arm(24);
         gfx_wipe_rect(x - 4, 355, 92, 117, x - 4, 27);
@@ -338,15 +338,15 @@ dos_int level_run_loop(void)
             g72e = (direction & 1) + 10;
         } else if (!(shadow_bitmap_hit_test(cursor_x + 8, cursor_y + 40, 9) & 7)) {
             cursor_y += ((cursor_y + 48) / 8) * 8 - (cursor_y + 40); g732 = 0;
-            g72e = (direction & 1) + 10; stream_control_block_arm(11);
+            g72e = (direction & 1) + 10; sound_cue_request(11);
         } else if (key == 32) {
             if (hud_tab_get() == 1) {
                 if (!(shadow_bitmap_hit_test(cursor_x + 8, cursor_y - 1, 9) & 7)) {
-                    stream_control_block_arm(16); g730 = 8; g72e = 9; g734 = direction ? 8 : 4;
+                    sound_cue_request(16); g730 = 8; g72e = 9; g734 = direction ? 8 : 4;
                 } else goto walk;
             } else goto walk;
         } else if (key_up_held && key_up_released && !(shadow_bitmap_hit_test(cursor_x + 8, cursor_y - 1, 9) & 7)) {
-            key_up_released = 0; g730 = 5; g72e = 9; g734 = direction ? 8 : 4; stream_control_block_arm(12);
+            key_up_released = 0; g730 = 5; g72e = 9; g734 = direction ? 8 : 4; sound_cue_request(12);
         } else {
 walk:
             if (direction) { if (g72e > 8) g72e = 1; } else g72e = 0;
@@ -357,11 +357,11 @@ walk:
         }
         if (key == 32) {
             if ((i = hud_tab_get()) == 2 && !hud_scroll_cooldown_ticks) {
-                if (hud_scroll_move(-1) != -1) { hud_scroll_cooldown_ticks = 58; hurt = 0; stream_control_block_arm(0); }
-                else stream_control_block_arm(17);
+                if (hud_scroll_move(-1) != -1) { hud_scroll_cooldown_ticks = 58; hurt = 0; sound_cue_request(0); }
+                else sound_cue_request(17);
             } else if (!i) {
-                if (!raycast_trail_active) { cursor_trail_arm(); stream_control_block_arm(20); }
-                else stream_control_block_arm(23);
+                if (!raycast_trail_active) { cursor_trail_arm(); sound_cue_request(20); }
+                else sound_cue_request(23);
             }
         }
         if (hud_scroll_cooldown_ticks == 1) hud_scroll_cooldown_ticks = 0;
@@ -385,7 +385,7 @@ walk:
         } else if (hit > 4 && hit <= 11) {
             gfx_copy_rect(cursor_x, cursor_y, (const uint8_t *)(resource_stripe_table + 14828), cursor_facing_left);
             gfx_tween_tag = 0;
-            hurt = 30; stream_control_block_arm(1); rect_queue_flush(); gbc = 0;
+            hurt = 30; sound_cue_request(1); rect_queue_flush(); gbc = 0;
             if (energy_adjust(-2) <= 0) { board_record_complete(); return 0; }
             gbc = 1; goto frame_end;
         } else gfx_copy_rect(cursor_x, cursor_y, (const uint8_t *)(resource_stripe_table + g72e * 674), cursor_facing_left);

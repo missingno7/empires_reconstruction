@@ -25,6 +25,7 @@
  */
 #include "game.h"
 #include "sound_driver_internal.h"
+#include "sync.h"
 #include "trace.h" /* a defensive iteration cap tripping is worth a trace line -- see the two "GUARD HIT" call sites below */
 #include "audio.h" /* Milestone F: the four sound_backend_* hooks below also
                      * forward to the PCM mixer -- see their bodies and
@@ -279,7 +280,7 @@ void sound_driver_snapshot(uint8_t *dgroup_image)
     snap_w(dgroup_image, 0x1764, snd_seg2);
     snap_w_arr(dgroup_image, 0x1766, voice_retune_base_table, SOUND_VOICE_COUNT_MAX);
     snap_w(dgroup_image, 0x176E, sound_enabled);
-    snap_w(dgroup_image, 0x1770, snd_on);
+    snap_w(dgroup_image, 0x1770, sync_load_i16(&snd_on));
     snap_w(dgroup_image, 0x1772, music_enabled);
     snap_w(dgroup_image, 0x1774, mus_flag);
     snap_w(dgroup_image, 0x1776, snd_flag2);
@@ -332,7 +333,7 @@ void sound_driver_restore(const uint8_t *dgroup_image)
     snd_seg2 = (dos_uint)snap_r(dgroup_image, 0x1764);
     snap_r_arr(dgroup_image, 0x1766, voice_retune_base_table, SOUND_VOICE_COUNT_MAX);
     sound_enabled = snap_r(dgroup_image, 0x176E);
-    snd_on = snap_r(dgroup_image, 0x1770);
+    sync_store_i16(&snd_on, snap_r(dgroup_image, 0x1770));
     music_enabled = snap_r(dgroup_image, 0x1772);
     mus_flag = snap_r(dgroup_image, 0x1774);
     snd_flag2 = snap_r(dgroup_image, 0x1776);
@@ -390,7 +391,7 @@ void sound_tick_entry(void)
     v_b[2] = 0;
     v_b[3] = 0;
 
-    if (snd_on != 0) {
+    if (sound_cue_pending()) {
         sound_tick_step();
         if (snd_mode == 0)
             return;
@@ -440,7 +441,7 @@ static void sound_voice_pump_loop(void)
     }
     if (guard >= SOUND_LOOP_GUARD_MAX - 1)
         EMPIRES_TRACE("sound_voice_pump_loop GUARD HIT nvoices=%d mode=%d flag2=%d on=%d nv3=%d cur0=%d",
-                      (int)snd_nvoices, (int)snd_mode, (int)snd_flag2, (int)snd_on,
+                      (int)snd_nvoices, (int)snd_mode, (int)snd_flag2, (int)sync_load_i16(&snd_on),
                       (int)v_a[0], (int)voice_stream_cursor_table[0]);
 }
 
@@ -1204,7 +1205,7 @@ static void sound_tick_step(void)
 {
     if (snd_delay == 0) {
         sound_stream_command_step();
-        if (snd_on == 0)
+        if (!sound_cue_pending())
             return;
     }
 
@@ -1418,17 +1419,21 @@ static void pit_channel2_set_divisor(dos_int ax)
  * after boot/reset always passes. Callers: ~15 src/*.C files (BOARD.C,
  * GAME.C, HITTEST.C, INTRO.C, LEVEL.C, PUZZLE.C, ROUNDEND.C, ...); also
  * asm/SPRITES.ASM's bytecode interpreter (ASM-to-ASM). */
+#ifdef EMPIRES_ROUTE_OBSERVERS
 static sound_request_observer_fn s_request_observer;
 
 void sound_set_request_observer(sound_request_observer_fn observer)
 {
     s_request_observer = observer;
 }
+#endif
 
 void stream_control_block_arm(dos_int n)
 {
+#ifdef EMPIRES_ROUTE_OBSERVERS
     if (s_request_observer)
         s_request_observer(n);
+#endif
     if (sound_enabled == 0)
         return;
     if ((dos_uint)n > (dos_uint)mus_arg)
@@ -1442,13 +1447,13 @@ void stream_control_block_arm(dos_int n)
 
         mus_ptr = (dos_int)dos_uadd16(word, (dos_uint)snd_base);
     }
-    snd_on = 2;
     snd_len = 6;
     stream_note_delay = 1;
     g1e86 = 0;
     snd_delay = 0;
     snd_one = 0;
     dos_wr16(g1e8c, 0);
+    sync_store_i16(&snd_on, 2);
 }
 
 /* ===========================================================================
@@ -1459,7 +1464,43 @@ void stream_control_block_arm(dos_int n)
  * then close the speaker gate. Callers: ~11 src/*.C files. */
 void sound_stop_reset(void)
 {
-    snd_on = 0;
+    sync_store_i16(&snd_on, 0);
     mus_arg = -1;
     speaker_gate_off();
+}
+
+void sound_cue_request(int16_t cue)
+{
+    stream_control_block_arm(cue);
+}
+
+bool sound_cue_pending(void)
+{
+    return sync_load_i16(&snd_on) != 0;
+}
+
+void sound_wait_for_cue(void)
+{
+    /* The bring-up override bypasses stream service entirely. */
+    if (getenv("EMPIRES_NOSOUND")) {
+        sound_stop_reset();
+        return;
+    }
+    while (sound_cue_pending()) {
+        if (timer_service_is_manual())
+            timer_service_tick();
+        else
+            timer_platform_wait_tick();
+    }
+}
+
+void sound_intro_stream_prime(void)
+{
+    sync_store_i16(&snd_on, 1);
+}
+
+void sound_intro_stream_reset(void)
+{
+    sound_intro_stream_prime();
+    sound_stop_reset();
 }

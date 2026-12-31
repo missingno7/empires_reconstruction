@@ -30,7 +30,7 @@ void hud_prompt_continue_draw(void)
     else
         gfx_color_select(0xf);
     sprite_sheet_select(0);
-    text_draw_wrapped(0x18, 0xbc, cap);
+    game_text_draw(GAME_TEXT_HUD_PROMPT, 0x18, 0xbc, cap);
     gfx_box(0x18, 0xbc, 0x94, 0xa);
     gfx_color_select(s);
     sprite_sheet_select(d);
@@ -57,8 +57,8 @@ dos_int hud_prompt_select_draw(dos_char *p)
     gfx_clear_rect(0, 0xbc, 0x140, 12);
     gfx_color_select(15);
     sprite_sheet_select(0);
-    text_draw_wrapped(10, 0xbd, p);
-    text_draw_wrapped(0xaa, 0xbd, cap);
+    game_text_draw(GAME_TEXT_HUD_PROMPT, 10, 0xbd, p);
+    game_text_draw(GAME_TEXT_HUD_PROMPT, 0xaa, 0xbd, cap);
     gfx_box(0, 0xbc, 0x140, 12);
     gfx_color_select(s);
     sprite_sheet_select(d);
@@ -96,9 +96,9 @@ dos_int hud_prompt_confirm_draw(dos_char *p, dos_int a, dos_int b, dos_int c, do
     gfx_clear_rect(8, 0xa3, 0x130, 0x22);
     gfx_color_select(a);
     sprite_sheet_select(c);
-    text_draw_wrapped(12, 0xa5, p);
+    game_text_draw(GAME_TEXT_HUD_PROMPT, 12, 0xa5, p);
     if (e)
-        text_draw_wrapped(0xaa, 0xb9, cap);
+        game_text_draw(GAME_TEXT_HUD_PROMPT, 0xaa, 0xb9, cap);
     gfx_box(6, 0xa2, 0x134, 0x24);
     gfx_color_select(s);
     sprite_sheet_select(d);

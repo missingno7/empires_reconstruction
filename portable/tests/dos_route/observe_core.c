@@ -2,6 +2,8 @@
  * The clock tape also supplies original service boundaries in order.
  * MinGW wrappers keep observations outside the rules' return values. */
 #include "game.h"
+#include "gfx_drivers.h"
+#include "material_observer.h"
 #include "raycast.h"
 #include "sha256.h"
 
@@ -16,12 +18,21 @@ struct clock_sample {
     char kind[20];
     unsigned tick;
     unsigned value;
+    unsigned extent;
 };
 
 static struct clock_sample *clock_samples;
 static size_t clock_count, clock_cursor;
 static const char *wait_done;
 static unsigned idle_polls;
+static bool watching_cue;
+static bool trace_board;
+static dos_ulong cue_completed;
+static const uint8_t *visible_at_irq;
+static const uint8_t *rows_at_irq;
+static struct {
+    int x, y, w, h;
+} copying_box;
 
 enum { SLOT_BYTES = 270 };
 struct slot_payload {
@@ -96,6 +107,8 @@ static void close_memory_saves(void)
 }
 
 void __real_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h);
+void __real_gfx_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap);
+void __real_gfx_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip);
 void __real_video_load_palette(const uint8_t *palette);
 dos_int __real_keyboard_read_blocking_hotkeys(void);
 dos_int __real_keyboard_poll_nonblocking(void);
@@ -108,6 +121,7 @@ bool __real_input_action_held(game_action action);
 void __real_cc_srand(dos_uint value);
 dos_int __real_cc_rand(void);
 void __real_slot_table_save(void);
+void __real_sound_wait_for_cue(void);
 
 static void observe(const char *event, unsigned value, int picture)
 {
@@ -121,8 +135,8 @@ static void observe(const char *event, unsigned value, int picture)
            b437a[0], b437a[1], b437a[2], b437a[3], b437a[4], b437a[5]);
     if (picture) {
         char visible[65], rows[65], dac[65];
-        sha256_hex(gfx_vram, sizeof gfx_vram, visible);
-        sha256_hex(g3924[184], 320 * 200, rows);
+        sha256_hex(visible_at_irq ? visible_at_irq : gfx_vram, sizeof gfx_vram, visible);
+        sha256_hex(rows_at_irq ? rows_at_irq : g3924[184], 320 * 200, rows);
         sha256_hex(gfx_dac, sizeof gfx_dac, dac);
         printf(",\"visible\":\"%s\",\"rows\":\"%s\",\"dac\":\"%s\"", visible, rows, dac);
     }
@@ -135,8 +149,13 @@ static void advance_to(unsigned tick)
         fprintf(stderr, "clock boundary is in the past: %lu > %u\n", (unsigned long)timer_ticks, tick);
         exit(3);
     }
-    while (timer_ticks < tick)
+    while (timer_ticks < tick) {
         timer_service_tick();
+        if (watching_cue && !sound_cue_pending()) {
+            watching_cue = false;
+            cue_completed = timer_ticks;
+        }
+    }
 }
 
 static void scan(unsigned value, unsigned ascii)
@@ -147,11 +166,38 @@ static void scan(unsigned value, unsigned ascii)
     }
 }
 
+/* A VGA IRQ at the overlay's REP MOVSB sees the already copied prefix.
+ * Build that snapshot from the core's pixels and the recorded destination. */
+static void scan_during_box(unsigned value)
+{
+    int di = (int)(value >> 16);
+    int dest = di - (copying_box.y * GFX_VRAM_W + copying_box.x);
+    int full_rows = dest / GFX_VRAM_W;
+    int partial = dest % GFX_VRAM_W;
+    if (dest < 0 || !copying_box.h || full_rows > copying_box.h || partial > copying_box.w ||
+        (full_rows == copying_box.h && (partial || copying_box.w != GFX_VRAM_W))) {
+        fprintf(stderr, "clock boundary %zu: VGA destination %u outside core box\n",
+                clock_cursor, (unsigned)di);
+        exit(3);
+    }
+    uint8_t visible[sizeof gfx_vram];
+    memcpy(visible, gfx_vram, sizeof visible);
+    for (int r = 0; r < full_rows + (partial != 0); ++r) {
+        int y = copying_box.y + r;
+        int copied = r < full_rows ? copying_box.w : partial;
+        memcpy(visible + y * GFX_VRAM_W + copying_box.x, g3924[y] + copying_box.x, (size_t)copied);
+    }
+    visible_at_irq = visible;
+    scan(value & 0xffu, (value >> 8) & 0xffu);
+    visible_at_irq = NULL;
+}
+
 static const char *boundary_ahead(size_t skip)
 {
     size_t i = clock_cursor;
     for (; i < clock_count; ++i) {
-        if (strcmp(clock_samples[i].kind, "irq") != 0) {
+        if (strcmp(clock_samples[i].kind, "irq") != 0 &&
+            strcmp(clock_samples[i].kind, "irq_box") != 0) {
             if (skip == 0)
                 return clock_samples[i].kind;
             --skip;
@@ -172,6 +218,11 @@ static unsigned clock_point(const char *kind)
         if (strcmp(sample->kind, "irq") == 0) {
             advance_to(sample->tick);
             scan(sample->value & 0xffu, sample->value >> 8);
+            continue;
+        }
+        if (strcmp(sample->kind, "irq_box") == 0) {
+            advance_to(sample->tick);
+            scan_during_box(sample->value);
             continue;
         }
         if (strcmp(sample->kind, "end") == 0) {
@@ -200,6 +251,38 @@ static void expect_value(const char *kind, unsigned actual, unsigned expected)
                 clock_cursor, kind, actual, expected);
         exit(3);
     }
+}
+
+void route_board_probe(bool vertical, const uint8_t *start, unsigned count)
+{
+    if (!trace_board)
+        return;
+    const char *kind = vertical ? "board_vertical" : "board_horizontal";
+    clock_point(kind);
+    unsigned stride = vertical ? 38 : 1;
+    unsigned offset = (unsigned)((uintptr_t)start - (uintptr_t)g43b4);
+    printf("{\"event\":\"%s\",\"tick\":%lu,\"offset\":%u,\"stride\":%u,\"samples\":\"",
+           kind, (unsigned long)timer_ticks, offset, stride);
+    for (unsigned i = 0; i < count; ++i)
+        printf("%02x", (unsigned)start[i * stride]);
+    puts("\"}");
+}
+
+void __wrap_sound_wait_for_cue(void)
+{
+    if (!clock_samples) {
+        __real_sound_wait_for_cue();
+        return;
+    }
+    watching_cue = sound_cue_pending();
+    cue_completed = timer_ticks;
+    clock_point("sound_done");
+    if (watching_cue) {
+        fputs("core cue still pending at DOS completion\n", stderr);
+        exit(3);
+    }
+    expect_value("sound_done", cue_completed, timer_ticks);
+    observe("sound_done", 0, 0);
 }
 
 static void observe_load(bool complete, dos_uint value)
@@ -247,8 +330,9 @@ void __wrap_timer_deadline_wait(void)
 
 static void clock_wait(dos_ulong deadline)
 {
+    dos_ulong expected = timer_ticks < deadline ? deadline : timer_ticks;
     clock_point(wait_done);
-    expect_value(wait_done, deadline, timer_ticks);
+    expect_value(wait_done, expected, timer_ticks);
 }
 
 dos_int __wrap_timer_deadline_reached(void)
@@ -297,10 +381,80 @@ dos_int __wrap_keyboard_poll_nonblocking(void)
 
 void __wrap_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h)
 {
-    if (clock_samples)
+    if (clock_samples) {
+        copying_box.x = x;
+        copying_box.y = y;
+        copying_box.w = w;
+        copying_box.h = h;
         clock_point("box");
+        copying_box.h = 0;
+    }
     __real_gfx_box(x, y, w, h);
     observe("box", 0, 1);
+}
+
+static const struct clock_sample *pending_draw_irq(const char *kind)
+{
+    if (clock_cursor < clock_count && strcmp(clock_samples[clock_cursor].kind, kind) == 0)
+        return &clock_samples[clock_cursor];
+    return NULL;
+}
+
+static void consume_draw_irq(const struct clock_sample *sample)
+{
+    ++clock_cursor;
+    advance_to(sample->tick);
+    scan(sample->value & 0xffu, (sample->value >> 8) & 0xffu);
+}
+
+void __wrap_gfx_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
+{
+    const struct clock_sample *sample = pending_draw_irq("irq_bitmap");
+    if (sample) {
+        unsigned dest = sample->value >> 16;
+        int row = (int)(dest / GFX_VRAM_W);
+        int col = (int)(dest % GFX_VRAM_W);
+        int end = y + bitmap[0x21];
+        /* This decode targets the unpublished front work rows only. Its
+         * progress cannot affect either of the two IRQ snapshot planes. */
+        if (row >= y && row < end && end <= 184 && col >= x &&
+            (unsigned)end == sample->extent >> 16 &&
+            (unsigned)(x + 2 * bitmap[0x20]) == (sample->extent & 0xffffu))
+            consume_draw_irq(sample);
+    }
+    __real_gfx_blit_bitmap(x, y, bitmap);
+}
+
+void __wrap_gfx_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
+{
+    const struct clock_sample *sample = pending_draw_irq("irq_sprite");
+    struct vga_copy_clip clip;
+    if (!sample || flip || !vga_copy_rect_clip(x, y, bitmap, flip, g94, g96, g98, g9a, &clip)) {
+        __real_gfx_copy_rect(x, y, bitmap, flip);
+        return;
+    }
+    unsigned dest = sample->value >> 16;
+    int row = 184 + (int)(dest / GFX_VRAM_W);
+    int col = (int)(dest % GFX_VRAM_W);
+    int start = 2 * clip.col;
+    int width = 2 * clip.cx;
+    if (clip.yv < 184 || row < clip.yv || row >= clip.yv + clip.dxr ||
+        col < start || col > start + width ||
+        (unsigned)(clip.yv + clip.dxr) != sample->extent >> 16 ||
+        (unsigned)(start + width) != (sample->extent & 0xffffu)) {
+        __real_gfx_copy_rect(x, y, bitmap, flip);
+        return;
+    }
+    uint8_t rows[320 * 200];
+    memcpy(rows, g3924[184], sizeof rows);
+    __real_gfx_copy_rect(x, y, bitmap, flip);
+    for (int yv = clip.yv; yv <= row; ++yv) {
+        int copied = yv < row ? width : col - start;
+        memcpy(rows + (yv - 184) * 320 + start, g3924[yv] + start, (size_t)copied);
+    }
+    rows_at_irq = rows;
+    consume_draw_irq(sample);
+    rows_at_irq = NULL;
 }
 
 void __wrap_video_load_palette(const uint8_t *palette)
@@ -342,6 +496,8 @@ void __wrap_cc_srand(dos_uint value)
 
 dos_int __wrap_cc_rand(void)
 {
+    if (clock_samples)
+        clock_point("random");
     dos_int value = __real_cc_rand();
     observe("random", (unsigned)value, 0);
     return value;
@@ -398,11 +554,13 @@ static int read_clock(void)
         return 0;
     while (clock_count < capacity) {
         struct clock_sample *entry = &clock_samples[clock_count];
-        int fields = fscanf(tape, "%19s %u %u", entry->kind, &entry->tick, &entry->value);
+        int fields = fscanf(tape, "%19s %u %u %u", entry->kind, &entry->tick, &entry->value, &entry->extent);
         if (fields == EOF)
             return clock_count > 0;
-        if (fields != 3 || (clock_count && entry->tick < clock_samples[clock_count - 1].tick))
+        if (fields != 4 || (clock_count && entry->tick < clock_samples[clock_count - 1].tick))
             return 0;
+        if (strncmp(entry->kind, "board_", 6) == 0)
+            trace_board = true;
         ++clock_count;
     }
     return 0;

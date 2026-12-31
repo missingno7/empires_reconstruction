@@ -46,7 +46,7 @@ void roundend_flash_panel_icons(void)
     dos_int i;
 
     for (i = 0; i < 3; i++) {
-        stream_control_block_arm(0x15);
+        sound_cue_request(0x15);
         gfx_wipe_rect(0xf4, i * 0x30 + 0x158, 0x30, 0x23, 0xf4, i * 0x30 + 0x10);
         gfx_box(0xf4, i * 0x30 + 0x10, 0x30, 0x23);
         gfx_wipe_rect(0xf4, i * 0x30 + 0x158, 0x30, 0x23, 0xf4, i * 0x30 + 0xc8);
@@ -71,7 +71,10 @@ void roundend_round_setup(dos_int n)
     x = n;
     for (i = 0; i < 3; i++)
         gfx_wipe_rect(0xf4, i * 0x30 + 0xc8, 0x30, 0x23, 0xf4, i * 0x30 + 0x10);
-    gc35b = gc354 = gc35b = 0;
+    /* AEPROG.EXE 9BB3, 9BB6 and 9BB9 perform these stores in order. */
+    gc35b = 0;
+    gc354 = 0;
+    gc35b = 0;
     gc35d = slot_is_new_game() * 0x14 + x;
     /* PORT: rand() -- Turbo C's LCG differs from any modern libc's; see
        docs/portable/int-semantics-inventory.md sec "RNG-touching clusters".
@@ -110,4 +113,9 @@ void roundend_round_setup(dos_int n)
 
 
 /* ---- F_9D79 (original code at 0x9D79) ---- */
-void roundend_wait(void) { sound_stop_reset(); stream_control_block_arm(9); while (snd_on) ; }
+void roundend_wait(void)
+{
+    sound_stop_reset();
+    sound_cue_request(9);
+    sound_wait_for_cue();
+}

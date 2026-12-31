@@ -16,6 +16,7 @@
  *     note and skips cleanly if it doesn't.
  */
 #include "gfx.h"
+#include "game_text.h"
 #include "sha256.h"
 
 #include <stdio.h>
@@ -826,6 +827,20 @@ static void vga_test_split_flip_v(void)
     }
 }
 
+static void check_text_run(void *context, const struct game_text_run *run)
+{
+    int *count = context;
+    const char *test = "text_publication";
+    unsigned glyphs = *count == 0 ? 2 : 1;
+    check(test, run->length == glyphs && run->revealed == glyphs, "visible glyph count");
+    check(test, run->glyphs[0] == 1, "resolved text byte");
+    check(test, run->x == 5 && run->y == *count && run->width == (int)glyphs * 3 && run->height == 1,
+          "logical placement and metrics");
+    check(test, run->palette_index == 0xAB, "resolved VGA ink");
+    check(test, run->role == (*count == 2 ? GAME_TEXT_PLAYER_ENTRY : GAME_TEXT_DIALOG_BODY), "text role");
+    ++*count;
+}
+
 /* gfx_draw_char: same font-state contract as the planar driver, but every
  * painted pixel gets the FULL colour byte (result's low byte), not a
  * nibble, and gfx_draw_char's return value is the raw width (no >>1). */
@@ -879,6 +894,17 @@ static void vga_test_draw_char(void)
     check(t, gfx_get_pixel(5, 0) == 0xAB, "glyph1 pixel0 should be painted");
     check(t, gfx_get_pixel(6, 0) == 0, "glyph1 pixel1 should be unpainted");
     check(t, gfx_get_pixel(7, 0) == 0xAB, "glyph1 pixel2 should be painted");
+
+    const int8_t text[] = {1, 1, '\r', 1, 0};
+    const int8_t entry[] = {1, 1, 0};
+    int publications = 0;
+    fb_zero();
+    game_text_set_sink(check_text_run, &publications);
+    game_text_draw(GAME_TEXT_DIALOG_BODY, 5, 0, text);
+    game_text_draw_entry(5, 2, entry, 1);
+    game_text_set_sink(NULL, NULL);
+    check(t, publications == 3, "text runs for two lines and the typed prefix");
+    check(t, gfx_get_pixel(8, 2) == 0xAB, "entry placeholder pixels are still drawn");
 
     gc0e0 = NULL; gc0de = gc0e2 = gc0e4 = gc0e6 = 0; dialog_line_height = 0;
 }

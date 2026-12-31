@@ -28,6 +28,7 @@ DS = 0x17C70
 ROWS = 0x43820
 LIMIT = 4096
 SNAPSHOTS = {"box", "irq", "read", "drain", "level", "turn"}
+MATERIAL_SITES = {"board_horizontal": (0x1F85, 1), "board_vertical": (0x2001, 38)}
 SITES = {
     "boot": 0x490D, "seed": 0xF90E, "random": 0xF936, "palette": 0x01CA,
     "box": 0x0424, "irq": 0x69B4, "read": 0x6B1F, "drain": 0x6B6A,
@@ -95,9 +96,9 @@ def archive_record(path, index):
     return data[start:end]
 
 
-def commands(clock=False, sites=SITES, picture_sites=SNAPSHOTS):
-    def observe(ip, address, length, label):
-        return f"0 on_exec lin {CS + ip:x} {LIMIT} dump {address} {length:x} {label}"
+def commands(clock=False, sites=SITES, picture_sites=SNAPSHOTS, material=False):
+    def observe(ip, address, length, label, limit=LIMIT):
+        return f"0 on_exec lin {CS + ip:x} {limit} dump {address} {length:x} {label}"
 
     for label, ip in sites.items():
         yield observe(ip, f"{DS:x}", 0xC580, label)
@@ -110,7 +111,15 @@ def commands(clock=False, sites=SITES, picture_sites=SNAPSHOTS):
             yield observe(ip, "ss:sp+2", 2, "cue")
         if label == "drain":
             yield observe(ip, "400", 0x40, "bios")
+        if label == "irq" and clock:
+            yield observe(ip, "ss:sp+4", 24, "irq-interrupted")
     yield f"0 watch {DS + 0xB76:x} 4 ticks.tsv w"
+    if material:
+        for label, (ip, stride) in MATERIAL_SITES.items():
+            # At the start of the actual OR loop DS:SI points into the board
+            # records and CX holds the number of individual byte reads.
+            yield observe(ip, "ds:si", 6 * stride, label)
+            yield observe(ip, f"{DS + 0xB76:x}", 4, label + "-tick")
     if clock:
         for label, ip in CLOCK_SITES.items():
             yield observe(ip, f"{DS + 0xB76:x}", 4, label + "-clock")
@@ -155,6 +164,23 @@ def snapshots(work, sites=SITES, picture_sites=SNAPSHOTS):
             }
             if label in {"irq", "read", "random"}:
                 event["value"] = reg["eax"] & (0xFF if label == "irq" else 0xFFFF)
+            if label == "irq":
+                interrupted = work / f"irq-interrupted.{ordinal}.bin"
+                if interrupted.is_file():
+                    registers = event["interrupted"] = dict(zip(
+                        ("bp", "di", "si", "ds", "es", "dx", "cx", "bx", "ax", "ip", "cs", "flags"),
+                        struct.unpack("<12H", interrupted.read_bytes()),
+                    ))
+                    if registers["cs"] * 16 == CS and registers["ip"] in {0x8B3, 0x9AA, 0x9E9}:
+                        dest = registers["es"] * 16 + registers["di"]
+                        for row in range(488):
+                            off, seg = struct.unpack_from("<HH", data, 0x3924 + 4 * row)
+                            col = dest - (seg * 16 + off)
+                            if 0 <= col < 320:
+                                event["destination"] = row, col
+                                break
+                        else:
+                            raise ValueError(f"{prefix}: interrupted draw destination outside the row table")
             if label in {"ray_pixel", "ray_hit"}:
                 event.update(
                     ray_x=reg["esi"] & 0xFFFF, ray_y=reg["edi"] & 0xFFFF,
@@ -244,6 +270,29 @@ def action_samples(work):
     return events
 
 
+def material_samples(work):
+    for label, (ip, stride) in MATERIAL_SITES.items():
+        for ordinal in range(1, LIMIT + 1):
+            stem = work / f"{label}.{ordinal}"
+            metadata = Path(f"{stem}.json")
+            if not metadata.is_file():
+                break
+            info = json.loads(metadata.read_text())
+            reg = {name: int(value, 16) for name, value in info["registers"].items()}
+            if reg["cs"] * 16 != CS or reg["eip"] != ip or info["hit"] != ordinal:
+                raise ValueError(f"{metadata}: unexpected collision read")
+            size = reg["ecx"] & 0xFFFF
+            offset = reg["ds"] * 16 + (reg["esi"] & 0xFFFF) - (DS + 0x43B4)
+            data = Path(f"{stem}.bin").read_bytes()
+            if not 0 <= offset < 1000 * 10 or not 1 <= size <= 6 or len(data) != 6 * stride:
+                raise ValueError(f"{metadata}: unexpected collision span")
+            tick, = struct.unpack("<I", (work / f"{label}-tick.{ordinal}.bin").read_bytes())
+            yield {"event": label, "ms": info["emulated_ms"], "tick": tick,
+                   "offset": offset, "stride": stride, "samples": data[:size * stride:stride].hex()}
+        else:
+            raise ValueError(f"{label} hit observation limit {LIMIT}")
+
+
 def measure_pace(events, timing):
     """Keep emulated time separate from the logical tick tape."""
     def elapsed_ns(start, end):
@@ -307,13 +356,13 @@ def measure_pace(events, timing):
 
 
 def run(work, assets, runner, actions, previous_save=None, *, clock=False, timeout=70,
-        sites=SITES, picture_sites=SNAPSHOTS):
+        sites=SITES, picture_sites=SNAPSHOTS, material=False):
     work.mkdir()
     shutil.copyfile(assets / "AEPROG.EXE", work / "AEPROG.EXE")
     shutil.copyfile(previous_save or assets / "AE000.DAT", work / "AE000.DAT")
     shutil.copyfile(assets / "AE001.DAT", work / "AE001.DAT")
     (work / "route.txt").write_text(
-        "\n".join([*commands(clock, sites, picture_sites), *actions]) + "\n", encoding="ascii",
+        "\n".join([*commands(clock, sites, picture_sites, material), *actions]) + "\n", encoding="ascii",
     )
     (work / "RUN.BAT").write_bytes(
         b"@echo off\r\ndate 01-01-1990\r\ntime 00:00:00\r\n"
@@ -338,6 +387,8 @@ def run(work, assets, runner, actions, previous_save=None, *, clock=False, timeo
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     events = snapshots(work, sites, picture_sites)
+    if material:
+        events = sorted([*events, *material_samples(work)], key=lambda event: event["ms"])
     (work / "events.jsonl").write_text(
         "".join(json.dumps(event, sort_keys=True) + "\n" for event in events), encoding="ascii",
     )
@@ -380,7 +431,10 @@ def main():
     parser.add_argument("--assets", default=ROOT / "assets", type=Path)
     parser.add_argument("--runner", default=RUNNER, type=Path)
     parser.add_argument("--clock", action="store_true", help="capture the route's clock boundaries")
+    parser.add_argument("--material", action="store_true", help="include each board collision byte span")
     args = parser.parse_args()
+    if args.material and not args.clock:
+        parser.error("--material requires --clock")
     for name, digest in PINS.items():
         path = args.assets / name if name != "dosbox-x-v3.exe" else args.runner
         if file_hash(path) != digest:
@@ -389,7 +443,8 @@ def main():
 
     start = out / "fresh"
     print("Recording DOS fresh game through Exit and Save", flush=True)
-    first = run(start, args.assets.resolve(), args.runner.resolve(), ACTIONS[0], clock=args.clock)
+    first = run(start, args.assets.resolve(), args.runner.resolve(), ACTIONS[0],
+                clock=args.clock, material=args.material)
     check_route(first, resume=False)
     saved = start / "AE000.DAT"
     if not (start / "RETURNED.TXT").is_file() or file_hash(saved) == PINS["AE000.DAT"]:
@@ -400,7 +455,8 @@ def main():
 
     resumed = out / "resume"
     print("Recording DOS relaunch from the saved archive", flush=True)
-    second = run(resumed, args.assets.resolve(), args.runner.resolve(), ACTIONS[1], saved, clock=args.clock)
+    second = run(resumed, args.assets.resolve(), args.runner.resolve(), ACTIONS[1], saved,
+                 clock=args.clock, material=args.material)
     check_route(second, resume=True)
     first_turn = next(event for event in second if event["event"] == "turn")
     if first_turn["energy"] != record[2 + 9 * 27 + 21]:

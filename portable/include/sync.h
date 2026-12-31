@@ -31,6 +31,10 @@ typedef void (*sync_thread_fn)(void *arg);
 bool sync_thread_start(sync_thread *t, sync_thread_fn fn, void *arg);
 void sync_thread_join(sync_thread *t);
 
+/* Shared 16-bit state used by the game and tick threads. */
+int16_t sync_load_i16(int16_t *value);
+void sync_store_i16(int16_t *value, int16_t next);
+
 /* Monotonic wall clock in nanoseconds and a sleep helper for the tick thread. */
 uint64_t sync_now_ns(void);
 void     sync_sleep_ns(uint64_t ns);

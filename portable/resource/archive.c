@@ -427,12 +427,14 @@ static void sprite_sheet_decode_indexed(uint8_t *p)
     }
 }
 
+#ifdef EMPIRES_ROUTE_OBSERVERS
 static resource_load_observer_fn load_observer;
 
 void resource_set_load_observer(resource_load_observer_fn observer)
 {
     load_observer = observer;
 }
+#endif
 
 /* ---- F_656C -- resource_load_record ------------------------------------ */
 static dos_int load_record(dos_uint packed)
@@ -515,12 +517,16 @@ static dos_int load_record(dos_uint packed)
 
 dos_int resource_load_record(dos_uint packed)
 {
+#ifdef EMPIRES_ROUTE_OBSERVERS
     if (load_observer)
         load_observer(false, packed);
     dos_int size = load_record(packed);
     if (load_observer)
         load_observer(true, (dos_uint)size);
     return size;
+#else
+    return load_record(packed);
+#endif
 }
 
 /* ---- F_684A -- resource_load_record_alloc ------------------------------ */

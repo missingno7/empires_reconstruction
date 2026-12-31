@@ -38,6 +38,8 @@ void    keyboard_irq_restore(void);
 dos_int keyboard_read_blocking_hotkeys(void);  /* blocks; ASCII, or 0x100|scan for extended keys; F1..F10 dispatch when menu_list_active() */
 dos_int keyboard_poll_nonblocking(void);       /* 0 if empty, else the same encoding without consuming */
 void    keyboard_buffer_drain(void);
+/* Peek for a portable shortcut without counting a game input request. */
+bool keyboard_peek_ascii(uint8_t wanted);
 
 /* ---- fed by the platform (main thread) ---- */
 /* One make/break event.  scancode = IBM set-1 code (0x01..0x58, no E0/E1

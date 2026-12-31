@@ -258,6 +258,12 @@ dos_int keyboard_read_blocking_hotkeys(void)
     return v;
 }
 
+bool keyboard_peek_ascii(uint8_t wanted)
+{
+    uint8_t ascii, scan;
+    return fifo_peek(&ascii, &scan) && ascii == wanted;
+}
+
 /* ---- F_6B4A: keyboard_poll_nonblocking ----
  * "mov ah,1 / int 16h / jz L_none" tests the BIOS's ZF (no key ready)
  * without consuming; same AL/AH-to-return-value shuffle as F_6B1A

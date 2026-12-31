@@ -15,7 +15,7 @@ dos_int intro_skip_poll(void)
         return 0;
     if (s_intro_skip_requested)
         return 1;
-    if (keyboard_poll_nonblocking() == 0x20) {
+    if (keyboard_peek_ascii(0x20)) {
         (void)keyboard_read_blocking_hotkeys();
         s_intro_skip_requested = true;
         return 1;

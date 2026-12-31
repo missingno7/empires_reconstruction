@@ -11,6 +11,8 @@
  */
 #include "game.h"
 
+#define g0fecat ((struct gc0fe_catalog *)gc0fe)
+
 void menu_list_draw(dos_int n)
 {
     dos_int a, b, i, j;
@@ -25,8 +27,8 @@ void menu_list_draw(dos_int n)
     gfx_clear_rect(0, 0, 320, 13);
     gfx_color_select(15);
     gfx_clear_rect(1, 2, 318, 10);
-    for (i = game_active_session()->menu.catalog->count - 1; i >= 0; i--) {
-        r = game_active_session()->menu.catalog->records[i];
+    for (i = g0fecat->count - 1; i >= 0; i--) {
+        r = g0fecat->records[i];
         w = r.label_width;   /* MENULIST.C: r.b (+4) */
         x = r.x;
         y = 2;
@@ -34,7 +36,7 @@ void menu_list_draw(dos_int n)
             gfx_color_select(12);
             gfx_clear_rect(x, y, w + 2, 10);
             gfx_color_select(15);
-            game_text_draw(GAME_TEXT_MENU_LABEL, ++x, y, r.label);   /* r.a (+0) */
+            text_draw_wrapped(++x, y, r.label);   /* r.a (+0) */
         } else {
             for (j = 0; j < 2; j++) {
                 gfx_color_select(7);
@@ -47,7 +49,7 @@ void menu_list_draw(dos_int n)
             gfx_color_select(15);
             gfx_clear_rect(x, y, w, 9);
             gfx_color_select(0);
-            game_text_draw(GAME_TEXT_MENU_LABEL, x, y, r.label);
+            text_draw_wrapped(x, y, r.label);
         }
     }
     gfx_box(0, 0, 320, 12);

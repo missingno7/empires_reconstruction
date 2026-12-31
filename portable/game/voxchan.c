@@ -12,7 +12,7 @@ void voice_channel_set_gate(dos_int slot, dos_uint value)
     value = value ? 127 : 0;
     i = ui_panel_glyph_records[slot].b1;
     if (value > 127) value = 127;
-    game_active_session()->opl.voice_levels[i] = value;
+    voice_level_table[i] = value;
     voice_write_level(i);
 }
 

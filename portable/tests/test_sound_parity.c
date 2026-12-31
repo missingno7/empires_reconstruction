@@ -35,6 +35,11 @@ static void fail(const char *scenario, const char *what)
     g_failures++;
 }
 
+static void check(const char *scenario, int cond, const char *what)
+{
+    if (!cond) fail(scenario, what);
+}
+
 /* ---- local resource/voice block storage (sound.h's ES:DI model) ---- */
 #define RESOURCE_BLOCK_CAP 16384
 #define VOICE_BLOCK_SIZE 0x620
@@ -186,8 +191,8 @@ static void dispatch_call(const char *scenario_name, const char *line)
          * test does not include). */
         int voice;
         for (voice = 0; voice < 4; voice++) {
-            game_active_session()->sound.voice_positions[voice] = 0;
-            game_active_session()->sound.voice_starts[voice] = 0;
+            voice_stream_cursor_table[voice] = 0;
+            voice_stream_base_table[voice] = 0;
         }
     } else if (sscanf(line, "arm %d", &arg) == 1) {
         stream_control_block_arm((dos_int)arg);

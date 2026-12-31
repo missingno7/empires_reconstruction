@@ -12,11 +12,50 @@
 #include "game_funcs.h"  /* struct input (DIALOG.C-local) */
 #include "game_state.h"  /* a DATA pointer targets BSS state */
 
+/* energy_meter  (DS offset not known to any of the 7 symbol sources) */
+extern dos_char energy_meter;  /* defined in portable/game/prompts.c */
+
+/* gb80  (DS:0B80, component DATA_0107B0_TABLE) */
+extern dos_int gb80;  /* defined in portable/game/prompts.c */
+
+/* gb85  (DS offset not known to any of the 7 symbol sources) */
+extern dos_int gb85;  /* defined in portable/game/prompts.c */
+
+/* gc0d0  (DS offset not known to any of the 7 symbol sources) */
+extern dos_ulong gc0d0;  /* defined in portable/game/timer.c */
+
+/* hud_prompt_kind  (DS offset not known to any of the 7 symbol sources) */
+extern dos_int hud_prompt_kind;  /* defined in portable/game/prompts.c */
+
+/* music_track_handle  (DS:237E, component DATA_011FAE_CACHED_INDEX) */
+extern dos_int music_track_handle;  /* defined in portable/game/rescache.c */
+
 /* DATA_00FCC2  DS:0092  size 2  (flat, component DATA_00FCC2) */
 extern uint8_t DATA_00FCC2[2];
 
+/* g94  DS:0094  size 2  (flat, component DATA_00FCC2) */
+extern dos_int g94;
+
+/* g96  DS:0096  size 2  (flat, component DATA_00FCC2) */
+extern dos_int g96;
+
+/* g98  DS:0098  size 2  (flat, component DATA_00FCC2) */
+extern dos_int g98;
+
+/* g9a  DS:009A  size 2  (flat, component DATA_00FCC2) */
+extern dos_int g9a;
+
 /* g9c  DS:009C  size 32  (flat, component DATA_00FCC2) */
 extern dos_char g9c[32];
+
+/* gbc  DS:00BC  size 2  (flat, component DATA_00FCC2) */
+extern dos_int gbc;
+#define g00bc gbc
+#define g0bc gbc
+
+/* gbe  DS:00BE  size 32  (flat, component DATA_00FCC2) */
+extern dos_int gbe[16];
+#define g00be gbe
 
 /* gde  DS:00DE  size 32  (flat, component DATA_00FCC2) */
 extern dos_char gde[32];
@@ -32,13 +71,69 @@ extern dos_uchar g11e[768];
 extern dos_uchar g41e[768];
 /* PALETTE_DAC6_041E (recipe component id; nothing points at it) */
 
+/* g71e  DS:071E  size 2  (flat, component DATA_01034E_ALIGNMENT) */
+extern dos_int g71e;
+/* DATA_01034E_ALIGNMENT (recipe component id; nothing points at it) */
+
+/* g720  DS:0720  size 2  (flat, component DATA_01034E_ALIGNMENT) */
+extern dos_int g720;
+
+/* g722  DS:0722  size 2  (flat, component DATA_01034E_ALIGNMENT) */
+extern dos_int g722;
+
 /* g724  DS:0724  size 8  (flat, component DATA_010354_CONTROL_TABLE) */
 extern dos_int g724[4];
 /* DATA_010354_CONTROL_TABLE (recipe component id; nothing points at it) */
 
+/* hud_scroll_cooldown_ticks  DS:072C  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int hud_scroll_cooldown_ticks;
+#define g072c hud_scroll_cooldown_ticks
+#define g72c hud_scroll_cooldown_ticks
+
+/* g72e  DS:072E  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g72e;
+#define g072e g72e
+
+/* g730  DS:0730  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g730;
+
+/* g732  DS:0732  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g732;
+
+/* g734  DS:0734  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g734;
+
+/* cursor_x  DS:0736  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int cursor_x;
+#define g0736 cursor_x
+#define g736 cursor_x
+
+/* cursor_y  DS:0738  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int cursor_y;
+#define g0738 cursor_y
+#define g738 cursor_y
+
+/* cursor_facing_left  DS:073A  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int cursor_facing_left;
+#define g073a cursor_facing_left
+#define g73a cursor_facing_left
+
+/* g73c  DS:073C  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g73c;
+
+/* g73e  DS:073E  size 2  (flat, component DATA_010354_CONTROL_TABLE) */
+extern dos_int g73e;
+
 /* b740  DS:0740  size 278  (flat, component DATA_010354_CONTROL_TABLE) */
 extern dos_uchar b740[278];
 #define g740 b740
+
+/* b856  DS:0856  size 1  (flat, component DATA_010486_PAD) */
+extern dos_char b856;
+/* DATA_010486_PAD (recipe component id; nothing points at it) */
+
+/* g857  DS:0857  size 2  (flat, component DATA_010486_PAD) */
+extern dos_int g857;
 
 /* s859  DS:0859  size 79  (flat, component DATA_010489_GFX_ERROR) */
 extern dos_char s859[79];
@@ -48,8 +143,19 @@ extern dos_char s859[79];
 extern dos_char s8a8[84];
 /* DATA_0104D8_MEMORY_ERROR (recipe component id; nothing points at it) */
 
+/* g8fc  DS:08FC  size 2  (flat, component DATA_01052B_ZERO_PREFIX) */
+extern dos_int g8fc;
+
+/* raycast_trail_active  DS:08FE  size 2  (flat, component DATA_01052B_ZERO_PREFIX) */
+extern dos_int raycast_trail_active;
+#define g8fe raycast_trail_active
+
 /* wig  DS:0900  size 288  (flat, component DATA_01052B_ZERO_PREFIX) */
 extern dos_int wig[12][12];
+
+/* g0a20  DS:0A20  size 2  (flat, component DATA_010532_CONTROL_TABLE) */
+extern uint8_t g0a20[2];
+#define ga20 g0a20
 
 /* ga22  DS:0A22  size 48  (flat, component DATA_010652_AE000_PATH) */
 extern dos_char ga22[3][16];
@@ -79,9 +185,46 @@ extern dos_int gb40;
 extern dos_char gb42[38];
 /* DATA_010772_RESOURCE_ERROR (recipe component id; nothing points at it) */
 
+/* key_up_held  DS:0B68  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int key_up_held;
+/* DATA_010798_PAD (recipe component id; nothing points at it) */
+#define gb68 key_up_held
+
+/* gb6a  DS:0B6A  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int gb6a;
+
+/* key_up_left_held  DS:0B6C  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int key_up_left_held;
+#define gb6c key_up_left_held
+
+/* key_up_right_held  DS:0B6E  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int key_up_right_held;
+#define gb6e key_up_right_held
+
+/* key_up_released  DS:0B70  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int key_up_released;
+#define gb70 key_up_released
+
+/* keyboard_state  DS:0B72  size 4  (flat, component DATA_010798_PAD) */
+extern dos_int keyboard_state[2];
+#define gb72 keyboard_state
+
+/* timer_ticks  DS:0B76  size 4  (flat, component DATA_010798_PAD) */
+extern volatile dos_ulong timer_ticks;
+#define gb76 timer_ticks
+
 /* int8_saved_vector  DS:0B7A  size 4  (flat, component DATA_010798_PAD) */
 extern void *int8_saved_vector;
 #define g0b7a int8_saved_vector
+
+/* g0b7e  DS:0B7E  size 2  (flat, component DATA_010798_PAD) */
+extern dos_int g0b7e;
+#define gb7e g0b7e
+
+/* menu_list_enabled  DS:0BB2  size 2  (flat, component DATA_0107E2_PAD) */
+extern dos_int menu_list_enabled;
+/* DATA_0107E2_PAD (recipe component id; nothing points at it) */
+#define gbb2 menu_list_enabled
 
 /* g0bb4  DS:0BB4  size 100  (flat, component DATA_0107E2_PAD) */
 extern dos_char g0bb4[100];
@@ -162,16 +305,36 @@ extern uint8_t DATA_0109F0_NO[3];
 /* DATA_0109F3_PAD  DS:0DC3  size 1  (flat, component DATA_0109F3_PAD) */
 extern uint8_t DATA_0109F3_PAD[1];
 
+/* gdc4  DS:0DC4  size 4  (flat, component DATA_0109F3_PAD) */
+extern dos_char *gdc4;
+
+/* g0dc8  DS:0DC8  size 4  (flat, component DATA_0109F3_PAD) */
+extern dos_uint *g0dc8;
+#define gdc8 g0dc8
+
+/* g0dcc  DS:0DCC  size 960  (flat, component DATA_0DCC) */
+extern struct g0dcc_entry g0dcc[40];
+/* DATA_0DCC (recipe component id; nothing points at it) */
+
 /* a1271  DS:1271  size 48  (flat, component DATA_1271) */
 extern uint8_t a1271[48];
 /* DATA_1271 (recipe component id; nothing points at it) */
 #define g1271 a1271
+
+/* g12a1  DS:12A1  size 12  (flat, component DATA_10ED1) */
+/* code-pointer table -- resolved via layout/production-plan.json publics */
+extern void (*g12a1[6])(void);
+/* DATA_10ED1 (recipe component id; nothing points at it) */
 
 /* PAD_10EDD  DS:12AD  size 3  (flat, component PAD_10EDD) */
 extern uint8_t PAD_10EDD[3];
 
 /* DATA_10EE0  DS:12B0  size 32  (flat, component DATA_10EE0) */
 extern uint8_t DATA_10EE0[32];
+
+/* g12d0  DS:12D0  size 9  (flat, component TEXT_12D0) */
+extern dos_char g12d0[9];
+/* TEXT_12D0 (recipe component id; nothing points at it) */
 
 /* g12d9  DS:12D9  size 12  (flat, component TEXT_12D9) */
 extern dos_char g12d9[12];
@@ -207,6 +370,15 @@ extern struct dialog menu_empty_record;
 /* dialog_quit_confirm  DS:13D9  size 20  (ptrrec-dialog, component DATA_010FA5_RECORDS) */
 extern struct dialog dialog_quit_confirm;
 #define g13d9 dialog_quit_confirm
+
+/* current_slot  DS:13ED  size 2  (flat, component DATA_01101D_TRAILER) */
+extern dos_int current_slot;
+/* DATA_01101D_TRAILER (recipe component id; nothing points at it) */
+#define g13ed current_slot
+#define n_sel current_slot
+
+/* g13ef  DS:13EF  size 2  (flat, component DATA_01101D_TRAILER) */
+extern dos_int g13ef[1];
 
 /* DATA_0101021_PLAYER_NAME_TITLE  DS:13F1  size 22  (flat, component DATA_0101021_PLAYER_NAME_TITLE) */
 extern uint8_t DATA_0101021_PLAYER_NAME_TITLE[22];
@@ -257,6 +429,105 @@ extern uint8_t DATA_01136D_ARTIFACTS_REMAIN[30];
 /* DATA_01138B_ZERO_PREFIX  DS:175B  size 3  (flat, component DATA_01138B_ZERO_PREFIX) */
 extern uint8_t DATA_01138B_ZERO_PREFIX[3];
 
+/* snd_base  DS:175E  size 2  (flat, component DATA_01138B_ZERO_PREFIX) */
+extern dos_uint snd_base;
+#define g175e snd_base
+
+/* snd_seg  DS:1760  size 2  (flat, component DATA_01138B_ZERO_PREFIX) */
+extern dos_uint snd_seg;
+#define g1760 snd_seg
+
+/* snd_base2  DS:1762  size 2  (flat, component DATA_01138B_ZERO_PREFIX) */
+extern dos_uint snd_base2;
+#define g1762 snd_base2
+
+/* snd_seg2  DS:1764  size 2  (flat, component DATA_01138B_ZERO_PREFIX) */
+extern dos_uint snd_seg2;
+#define g1764 snd_seg2
+
+/* sound_enabled  DS:176E  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int sound_enabled;
+/* f1 -> sound_enabled (short (<4 chars); no macro -- use sound_enabled directly. See state-map.md "Short aliases") */
+#define g176e sound_enabled
+
+/* snd_on  DS:1770  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_on;
+#define g1770 snd_on
+
+/* music_enabled  DS:1772  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int music_enabled;
+/* f2 -> music_enabled (short (<4 chars); no macro -- use music_enabled directly. See state-map.md "Short aliases") */
+#define g1772 music_enabled
+
+/* mus_flag  DS:1774  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int mus_flag;
+#define g1774 mus_flag
+
+/* snd_flag2  DS:1776  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_flag2;
+#define g1776 snd_flag2
+
+/* snd_backend_mode  DS:1778  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_backend_mode;
+#define g1778 snd_backend_mode
+
+/* snd_nvoices  DS:177A  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_nvoices;
+#define g177a snd_nvoices
+
+/* v_b  DS:177C  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int v_b[4];
+
+/* snd_mode  DS:1784  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_mode;
+#define g1784 snd_mode
+
+/* snd_hi  DS:1786  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_hi;
+#define g1786 snd_hi
+
+/* g1788  DS:1788  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int g1788;
+
+/* g178a  DS:178A  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int g178a;
+
+/* voice_stream_cursor_table  DS:178C  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int voice_stream_cursor_table[4];
+#define g178c voice_stream_cursor_table
+
+/* voice_stream_base_table  DS:1794  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int voice_stream_base_table[4];
+
+/* v_ctr  DS:179C  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int v_ctr[4];
+#define g179c v_ctr
+
+/* g17a4  DS:17A4  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int g17a4[4];
+
+/* v_a  DS:17AC  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int v_a[4];
+#define g17ac v_a
+
+/* v_hold  DS:17B4  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int v_hold[4];
+#define g17b4 v_hold
+
+/* v_len  DS:17BC  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int v_len[4];
+#define g17bc v_len
+
+/* sound_region_17C4  DS:17C4  size 40  (flat, component DATA_01139E_SOUND) */
+extern uint8_t sound_region_17C4[40];
+
+/* voice_rest_table  DS:17EC  size 8  (flat, component DATA_01139E_SOUND) */
+extern dos_int voice_rest_table[4];
+#define g17ec voice_rest_table
+
+/* g17f4  DS:17F4  size 8  (flat, component DATA_01139E_SOUND) */
+extern uint8_t g17f4[8];
+
 /* notetab  DS:17FC  size 24  (flat, component DATA_01139E_SOUND) */
 extern dos_uint notetab[12];
 #define note_divisors notetab
@@ -266,6 +537,10 @@ extern uint8_t note_divisors_octave[24];
 
 /* sound_dispatch_182C  DS:182C  size 4  (sound-ptr-array, component DATA_01139E_SOUND) */
 extern void *sound_dispatch_182C[2];
+
+/* opl_port  DS:1830  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_uint opl_port;
+#define g1830 opl_port
 
 /* sound_dispatch_1832  DS:1832  size 72  (sound-ptr-array, component DATA_01139E_SOUND) */
 extern void *sound_dispatch_1832[36];
@@ -378,6 +653,39 @@ extern uint8_t lookup_06e1[48];
 /* lookup_0711  DS:1E7F  size 5  (flat, component DATA_01139E_SOUND) */
 extern uint8_t lookup_0711[5];
 
+/* g1e84  DS:1E84  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int g1e84;
+
+/* g1e86  DS:1E86  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int g1e86;
+
+/* mus_ptr  DS:1E88  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int mus_ptr;
+#define g1e88 mus_ptr
+
+/* mus_arg  DS:1E8A  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int mus_arg;
+#define g1e8a mus_arg
+
+/* g1e8c  DS:1E8C  size 2  (flat, component DATA_01139E_SOUND) */
+extern uint8_t g1e8c[2];
+
+/* snd_len  DS:1E8E  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_len;
+#define g1e8e snd_len
+
+/* snd_delay  DS:1E90  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_delay;
+#define g1e90 snd_delay
+
+/* stream_note_delay  DS:1E92  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int stream_note_delay;
+#define g1e92 stream_note_delay
+
+/* snd_one  DS:1E94  size 2  (flat, component DATA_01139E_SOUND) */
+extern dos_int snd_one;
+#define g1e94 snd_one
+
 /* DATA_011AC6_NEW_USER_PROMPT  DS:1E96  size 124  (flat, component DATA_011AC6_NEW_USER_PROMPT) */
 extern uint8_t DATA_011AC6_NEW_USER_PROMPT[124];
 
@@ -476,6 +784,10 @@ extern dos_int g22e0[4];
 /* g22e8  DS:22E8  size 8  (flat, component DATA_011F10_TABLE) */
 extern dos_int g22e8[4];
 
+/* g22f0  DS:22F0  size 18  (override-struct, component override:g22f0) */
+/* struct input is declared in game_funcs.h */
+extern struct input g22f0;
+
 /* g2302  DS:2302  size 19  (flat, component DATA_011F32_KEYBOARD_LABEL) */
 extern dos_char g2302[19];
 /* DATA_011F32_KEYBOARD_LABEL (recipe component id; nothing points at it) */
@@ -501,6 +813,17 @@ extern uint8_t DATA_011F9A_NEW_USER_MESSAGE[17];
 
 /* DATA_011FAB_ZERO_PREFIX  DS:237B  size 1  (flat, component DATA_011FAB_ZERO_PREFIX) */
 extern uint8_t DATA_011FAB_ZERO_PREFIX[1];
+
+/* sound_request_count  DS:237C  size 2  (flat, component DATA_011FAB_ZERO_PREFIX) */
+extern dos_int sound_request_count;
+#define g237c sound_request_count
+
+/* g2380  DS:2380  size 2990  (flat, component DATA_011FB0_ZERO_REGION) */
+extern dos_char g2380[23][130];
+/* DATA_011FB0_ZERO_REGION (recipe component id; nothing points at it) */
+
+/* g2f30  DS:2F30  size 162  (flat, component DATA_011FB0_ZERO_REGION) */
+extern dos_uchar g2f30[162];
 
 /* sound_instrument_region  DS:2FD2  size 1924  (storage-union, component DATA_011FB0_ZERO_REGION) */
 struct DATA_012C03_SOUND_INSTRUMENTS_record_s { dos_int fields[28]; };

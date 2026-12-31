@@ -15,39 +15,17 @@
  * that sorted order), so a small line-oriented parser tailored to exactly
  * that layout is enough; it is not a general JSON parser.
  */
-#include "game.h"
+#include "resource.h"
 #include "sha256.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
-static int check_chapter_material(void)
-{
-    struct game_session *game = game_active_session();
-    game->surface.display = 5;
-    gfx_framebuffer_init();
-    fb09a(game);
-    for (int y = BEAM_BOARD_TOP; y < BEAM_BOARD_TOP + BEAM_BOARD_HEIGHT; ++y) {
-        for (int x = BEAM_BOARD_LEFT; x < BEAM_BOARD_LEFT + BEAM_BOARD_WIDTH; ++x) {
-            enum beam_material drawn = beam_material_from_index((uint8_t)gfx_get_pixel(x, y + 184));
-            enum beam_material projected = beam_plane_read(&game->beam, x, y);
-            if (drawn != projected) {
-                fprintf(stderr, "chapter material at %d,%d: drawn %d projected %d\n",
-                        x, y, (int)drawn, (int)projected);
-                gfx_framebuffer_shutdown();
-                return 1;
-            }
-        }
-    }
-    gfx_framebuffer_shutdown();
-    return 0;
-}
-
 typedef struct {
     char key[32];
     int have_data;   /* 1 if gc0cb/s/sha256 were parsed */
-    int record_type;
+    int gc0cb;
     long s;
     char sha256[65];
     int skipped;
@@ -99,7 +77,7 @@ static int load_golden_manifest(const char *path)
                     commit_record(&cur);
                 }
                 memset(&cur, 0, sizeof cur);
-                snprintf(cur.key, sizeof cur.key, "%.31s", key);
+                strncpy(cur.key, key, sizeof(cur.key) - 1);
                 in_record = 1;
             }
         } else if (in_record && starts_with_indent(line, 4) && line[4] == '"') {
@@ -108,13 +86,13 @@ static int load_golden_manifest(const char *path)
             char strval[128];
 
             if (sscanf(line + 4, "\"gc0cb\": %d", &gc0cb_val) == 1) {
-                cur.record_type = gc0cb_val;
+                cur.gc0cb = gc0cb_val;
                 cur.have_data = 1;
             } else if (sscanf(line + 4, "\"s\": %ld", &s) == 1) {
                 cur.s = s;
                 cur.have_data = 1;
             } else if (sscanf(line + 4, "\"sha256\": \"%64[^\"]\"", strval) == 1) {
-                snprintf(cur.sha256, sizeof cur.sha256, "%.64s", strval);
+                strncpy(cur.sha256, strval, sizeof(cur.sha256) - 1);
                 cur.have_data = 1;
             } else if (sscanf(line + 4, "\"skipped\": \"%127[^\"]\"", strval) == 1) {
                 cur.skipped = 1;
@@ -164,7 +142,7 @@ int main(void)
 
     /* The golden manifest was produced with the historical selector-4
      * pipeline (planar sprite fix-up applied); the port defaults to 5. */
-    game_active_session()->surface.display = 4;
+    display_mode = 4;
     int skipped = 0;
     static const char *const prefixes[2] = { "AE000", "AE001" };
     int dir;
@@ -230,14 +208,13 @@ int main(void)
                 failures++;
                 continue;
             }
-            unsigned type = (uint8_t)game_active_session()->archive.record_type;
-            if (type != (unsigned)golden->record_type) {
+            if ((int)(unsigned char)gc0cb != golden->gc0cb) {
                 fprintf(stderr, "test_resource: %s: gc0cb mismatch: got %d, expected %d\n",
-                        key, (int)type, golden->record_type);
+                        key, (int)(unsigned char)gc0cb, golden->gc0cb);
                 failures++;
             }
 
-            sha256_hex(game_active_session()->archive.decoded, (size_t)dos_u16(s), hex);
+            sha256_hex(ui_gfx_shadow_a, (size_t)dos_u16(s), hex);
             if (strcmp(hex, golden->sha256) != 0) {
                 fprintf(stderr, "test_resource: %s: sha256 mismatch: got %s, expected %s\n",
                         key, hex, golden->sha256);
@@ -246,9 +223,7 @@ int main(void)
         }
     }
 
-    failures += check_chapter_material();
     resource_staging_shutdown();
-    resource_archives_close();
 
     printf("test_resource: checked %d record(s), %d skipped, %d failure(s)\n",
            checked, skipped, failures);

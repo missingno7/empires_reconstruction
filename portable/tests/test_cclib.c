@@ -2,7 +2,6 @@
  * portable/compat/cclib.c (Turbo C 2.0 CC.LIB semantics).
  */
 #include "cclib.h"
-#include "game_random.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -42,35 +41,34 @@ static int s_failures = 0;
  *       print((seed >> 16) & 0x7fff)
  *   -> 346, 130, 10982, 1090, 11656
  */
-static void test_random_known_sequence(void)
+static void test_rand_sequence_default_seed(void)
 {
-    static const uint16_t expected[] = {346, 130, 10982, 1090, 11656};
-    struct game_random random;
-    game_random_seed(&random, 1);
-    for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i)
-        CHECK(game_random_next(&random) == expected[i]);
-    game_random_seed(&random, 1);
-    CHECK(game_random_next(&random) == expected[0]);
-    game_random_seed(&random, 42);
-    CHECK(game_random_next(&random) != expected[0]);
+    static const dos_int expected[5] = {346, 130, 10982, 1090, 11656};
+    int i;
+    for (i = 0; i < 5; i++) {
+        CHECK(rand() == expected[i]);
+    }
 }
 
-static void test_interleaved_random_streams(void)
+/* srand(1) must reproduce the exact same sequence as the untouched default
+ * (Turbo C's C startup behaves as if srand(1) had already been called). */
+static void test_srand_reseed_matches_default(void)
 {
-    uint16_t expected[2][8];
-    struct game_random stream[2];
-    const uint16_t seeds[] = {42, 0};
-    for (size_t s = 0; s < 2; ++s) {
-        struct game_random serial;
-        game_random_seed(&serial, seeds[s]);
-        for (size_t i = 0; i < 8; ++i)
-            expected[s][i] = game_random_next(&serial);
-        game_random_seed(&stream[s], seeds[s]);
+    static const dos_int expected[5] = {346, 130, 10982, 1090, 11656};
+    int i;
+    srand(1);
+    for (i = 0; i < 5; i++) {
+        CHECK(rand() == expected[i]);
     }
-    for (size_t i = 0; i < 8; ++i) {
-        CHECK(game_random_next(&stream[0]) == expected[0][i]);
-        CHECK(game_random_next(&stream[1]) == expected[1][i]);
-    }
+}
+
+/* A different seed must diverge from the seed-1 sequence (sanity check
+ * that srand() actually reseeds cc_rand's state and not some other
+ * generator). */
+static void test_srand_different_seed_diverges(void)
+{
+    srand(42);
+    CHECK(rand() != 346);
 }
 
 static void test_itoa_basic(void)
@@ -145,8 +143,9 @@ static void test_setmem_basic(void)
 
 int main(void)
 {
-    test_random_known_sequence();
-    test_interleaved_random_streams();
+    test_rand_sequence_default_seed();
+    test_srand_reseed_matches_default();
+    test_srand_different_seed_diverges();
     test_itoa_basic();
     test_itoa_radix();
     test_itoa_int16_min();

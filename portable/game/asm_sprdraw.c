@@ -33,13 +33,13 @@
 
 static dos_uint g0a20_get(void)
 {
-    return (dos_uint)(game_active_session()->board.tile_tick[0] | (game_active_session()->board.tile_tick[1] << 8));
+    return (dos_uint)(g0a20[0] | (g0a20[1] << 8));
 }
 
 static void g0a20_set(dos_uint v)
 {
-    game_active_session()->board.tile_tick[0] = (uint8_t)(v & 0xFFu);
-    game_active_session()->board.tile_tick[1] = (uint8_t)((v >> 8) & 0xFFu);
+    g0a20[0] = (uint8_t)(v & 0xFFu);
+    g0a20[1] = (uint8_t)((v >> 8) & 0xFFu);
 }
 
 /* Advance one sprite_anim_record's 5-bit frame field by one step, wrapping
@@ -70,25 +70,23 @@ static dos_uchar sprite_anim_advance_frame(struct sprite_anim_record *r)
  * compact draw record via gfx_copy_rect(x*2, y+0xB8, frame_ptr, 0). Leaves
  * g0a20 = 10 once the table is exhausted.
  */
-void sprite_table_queue_draws(struct beam_plane *beam)
+void sprite_table_queue_draws(void)
 {
-    struct board_state *board = &game_active_session()->board;
-    dos_uchar count = (dos_uchar)board->animated_tiles[0];
-    struct sprite_anim_record *records = (struct sprite_anim_record *)(board->animated_tiles + 1);
+    dos_uchar count = (dos_uchar)objtab[0];
+    struct sprite_anim_record *records = (struct sprite_anim_record *)(objtab + 1);
     dos_uint slot = 0x2F;
     dos_uint i;
 
     for (i = 0; i < count; i++) {
         struct sprite_anim_record *r = &records[i];
         dos_uchar frame = (dos_uchar)(r->flags & SPRITE_ANIM_FRAME_MASK);
-        const dos_char *frame_ptr = board->tile_frames + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
+        const dos_char *frame_ptr = sprite_tile_bank + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
         dos_int x = (dos_int)(dos_uchar)r->x;   /* zero-extended, NOT doubled for draw_queue_append */
         dos_int y = (dos_int)(dos_uchar)r->y;
 
         slot++; /* inc bp, before use -- first record uses slot 0x30 */
         draw_queue_append((dos_char)slot, x, y, 0x0F, 0x1E);
         gfx_copy_rect((dos_int)((dos_uint)x << 1), (dos_int)(y + 0xB8), (const uint8_t *)frame_ptr, 0);
-        beam_plane_stamp(beam, x * 2, y, (const uint8_t *)frame_ptr, false);
     }
 
     g0a20_set(10);
@@ -101,15 +99,14 @@ void sprite_table_queue_draws(struct beam_plane *beam)
  * and the 0xB8-mirror row from a clean backup 0x148 rows below, draw the
  * new frame, then copy the freshly-drawn pixels into the mirror row.
  */
-void animated_tile_tick(struct beam_plane *beam)
+void animated_tile_tick(void)
 {
-    struct board_state *board = &game_active_session()->board;
     dos_uint counter;
     dos_uchar count;
     struct sprite_anim_record *records;
     dos_uint i;
 
-    if (game_active_session()->raycast.active != 0) return; /* at_done -- see header note on the polarity */
+    if (raycast_trail_active != 0) return; /* at_done -- see header note on the polarity */
 
     counter = g0a20_get();
     counter = (dos_uint)(counter - 1);
@@ -118,8 +115,8 @@ void animated_tile_tick(struct beam_plane *beam)
 
     g0a20_set(0x0A);
 
-    count = (dos_uchar)board->animated_tiles[0];
-    records = (struct sprite_anim_record *)(board->animated_tiles + 1);
+    count = (dos_uchar)objtab[0];
+    records = (struct sprite_anim_record *)(objtab + 1);
 
     for (i = 0; i < count; i++) {
         struct sprite_anim_record *r = &records[i];
@@ -130,7 +127,7 @@ void animated_tile_tick(struct beam_plane *beam)
         if ((r->flags & SPRITE_ANIM_FLAG_ARMED) == 0) continue; /* at_next */
 
         frame = sprite_anim_advance_frame(r);
-        frame_ptr = board->tile_frames + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
+        frame_ptr = sprite_tile_bank + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
         x = (dos_int)((dos_uint)r->x << 1); /* shl bx,1 -- full 16-bit shift, not re-truncated to a byte */
         y = (dos_int)(dos_uchar)r->y;
 
@@ -144,7 +141,6 @@ void animated_tile_tick(struct beam_plane *beam)
         gfx_copy_rect(x, y, (const uint8_t *)frame_ptr, 0);
 
         gfx_wipe_rect(x, y, 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
-        beam_plane_stamp(beam, x, y, (const uint8_t *)frame_ptr, true);
     }
 }
 
@@ -153,12 +149,12 @@ void animated_tile_tick(struct beam_plane *beam)
  * animated_tile_tick, but with NO "armed" bit test) and issue the same
  * wipe/copy/wipe redraw sequence at its (x*2, y).
  */
-void sprite_record_adjust_draw(struct beam_plane *beam, dos_int id)
+void sprite_record_adjust_draw(dos_int id)
 {
-    struct sprite_anim_record *records = (struct sprite_anim_record *)(game_active_session()->board.animated_tiles + 1);
+    struct sprite_anim_record *records = (struct sprite_anim_record *)(objtab + 1);
     struct sprite_anim_record *r = &records[(dos_uint)id];
     dos_uchar frame = sprite_anim_advance_frame(r);
-    const dos_char *frame_ptr = game_active_session()->board.tile_frames + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
+    const dos_char *frame_ptr = sprite_tile_bank + (dos_uint)(frame * SPRITE_FRAME_STRIDE + SPRITE_FRAME_HEADER);
     dos_int x = (dos_int)((dos_uint)r->x << 1);
     dos_int y = (dos_int)(dos_uchar)r->y;
 
@@ -166,5 +162,4 @@ void sprite_record_adjust_draw(struct beam_plane *beam, dos_int id)
     gfx_wipe_rect(x, (dos_int)(y + 0x148), 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
     gfx_copy_rect(x, y, (const uint8_t *)frame_ptr, 0);
     gfx_wipe_rect(x, y, 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
-    beam_plane_stamp(beam, x, y, (const uint8_t *)frame_ptr, true);
 }

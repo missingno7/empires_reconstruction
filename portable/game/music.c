@@ -39,7 +39,6 @@ void music_build_octave_table(dos_uint *p, dos_int a, dos_int b)
 
 void music_reset_tuning_tables(void)
 {
-    struct opl_state *opl = &game_active_session()->opl;
     dos_uint r;
     dos_uint c;
     dos_uint a;
@@ -52,45 +51,44 @@ void music_reset_tuning_tables(void)
         /* PORT: gc6c3[i] is dos_uchar[24] (unsigned); cast to dos_uint *
            for the word-stride table build, same as the historical
            unsigned-char-array-passed-as-unsigned-far-pointer call. */
-        music_build_octave_table((dos_uint *)opl->tuning[i], a, 100);
+        music_build_octave_table((dos_uint *)gc6c3[i], a, 100);
     for (r = 0; r < 11; r++) {
-        opl->channel_tuning[r] = (dos_char *)opl->tuning[0];
-        opl->channel_octave[r] = 0;
+        gca24[r] = (dos_char *)gc6c3[0];
+        gca6d[r] = 0;
     }
     for (p = 0, r = 0; r < 8; r++)
         for (c = 0; c < 12; c++, p++) {
-            opl->note_octave[p] = r;
-            opl->note_in_octave[p] = c;
+            gc5ea[p] = r;
+            gc64a[p] = c;
         }
 }
 
 /* F_DF98 -- complete far-call and state update routine. */
 void music_voice_frequency_lookup(dos_int i, dos_int val)
 {
-    struct opl_state *opl = &game_active_session()->opl;
     dos_int t;
     dos_long l;
     dos_int r;
     dos_int d;
 
-    l = (dos_long)(val - 8192) * opl->scaled_tempo;
-    if (opl->last_pitch == l) {
-        opl->channel_tuning[i] = opl->pitch_table;
-        opl->channel_octave[i] = opl->pitch_octave;
+    l = (dos_long)(val - 8192) * music_tempo_scaled;
+    if (g3752 == l) {
+        gca24[i] = gc5e6;
+        gca6d[i] = gc5e4;
         return;
     }
     d = (dos_int)(l / 8192L);
     if (d < 0) {
         t = 24 - d;
-        opl->pitch_octave = opl->channel_octave[i] = -(t / 25);
+        gc5e4 = gca6d[i] = -(t / 25);
         r = (t - 24) % 25;
         if (r)
             r = 25 - r;
         goto finish;
     }
-    opl->pitch_octave = opl->channel_octave[i] = d / 25;
+    gc5e4 = gca6d[i] = d / 25;
     r = d % 25;
 finish:
-    opl->pitch_table = opl->channel_tuning[i] = (dos_char *)opl->tuning[r];
-    opl->last_pitch = l;
+    gc5e6 = gca24[i] = (dos_char *)gc6c3[r];
+    g3752 = l;
 }

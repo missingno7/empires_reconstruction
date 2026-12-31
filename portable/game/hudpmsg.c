@@ -15,11 +15,10 @@
  * response strip when a response is expected (a != 0), then frame the box. */
 void hud_prompt_message_draw(dos_char *p, dos_int a)
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    hud->prompt_kind = 5;
-    hud->message = p;
-    hud->prompt_background = 1;
-    hud->message_has_response = a;
+    hud_prompt_kind = 5;
+    gc0f2 = p;
+    gc0fc = 1;
+    gc0ec = a;
     gfx_blit_bitmap(6, 0xa2, (const uint8_t *)p);   /* PORT: dos_char* text/bitmap ptr cast to gfx.h's const uint8_t* */
     if (a) {
         gfx_color_select(1);

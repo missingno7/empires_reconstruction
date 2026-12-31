@@ -17,19 +17,18 @@
    folding the historical near-offset into gc0e0 itself would double count it. */
 void sprite_sheet_select(dos_int i)
 {
-    struct text_state *font = &game_active_session()->text;
     const uint8_t *p;
     dos_uint cx;
 
-    font->sheet_index = (dos_uint)i;
-    p = font->sheets[i];
+    gc0ea = (dos_uint)i;
+    p = gc0d6[i];
     cx = p[1] + 1;
-    font->line_height = p[2];
-    font->sheet = p;
-    font->width_offset = 3;
-    font->low_offset = 3 + cx;
-    font->high_offset = 3 + 2 * cx;
-    font->bitmap_offset = 3 + 3 * cx;
+    dialog_line_height = p[2];
+    gc0e0 = p;
+    gc0e4 = 3;
+    gc0e6 = 3 + cx;
+    gc0e2 = 3 + 2 * cx;
+    gc0de = 3 + 3 * cx;
 }
 
 
@@ -37,14 +36,14 @@ void sprite_sheet_select(dos_int i)
 /* F_6CEA -- read back the word at DS:C0EA (the index F_6CA6 latched there). */
 dos_int sprite_sheet_index_get()
 {
-    return (dos_int)game_active_session()->text.sheet_index;
+    return (dos_int)gc0ea;
 }
 
 
 /* ---- F_6CF0 (original code at 0x6CF0) ---- */
 dos_int dialog_line_height_get(void)
 {
-    return game_active_session()->text.line_height;
+    return dialog_line_height;
 }
 
 
@@ -59,12 +58,6 @@ dos_int dialog_line_height_get(void)
    value indexes the table zero-extended, matching (dos_uchar)c below). */
 dos_int text_line_width(dos_char *s)
 {
-    const struct text_state *font = &game_active_session()->text;
-    const uint8_t *widths = NULL;
-    if (font->sheet)
-        widths = font->sheet + font->width_offset;
-    if (!widths)
-        return 0;
     dos_char c;
     dos_uint width;     /* dx */
     dos_uint max_width; /* cx */
@@ -77,7 +70,7 @@ dos_int text_line_width(dos_char *s)
             width = 0;
             continue;
         }
-        width += widths[(dos_uchar)c];
+        width += gc0e0[gc0e4 + (dos_uchar)c];
     }
     if (width > max_width) max_width = width;
     return (dos_int)max_width;
@@ -87,62 +80,18 @@ dos_int text_line_width(dos_char *s)
 /* ---- F_6D3C (original code at 0x6D3C) ---- */
 /* F_6D3C -- draw a NUL-terminated far string, advancing x by whatever gfx_draw_char
    returns per glyph and wrapping to the left margin on CR or LF. */
-void game_text_set_sink(game_text_sink sink, void *context)
-{
-    game_active_session()->text.sink = sink;
-    game_active_session()->text.sink_context = context;
-}
-
-static void publish_line(enum game_text_role role, dos_int x, dos_int y,
-                         const dos_char *text, size_t length)
-{
-    const struct text_state *font = &game_active_session()->text;
-    if (!font->sink)
-        return;
-    int width = 0;
-    size_t count = 0;
-    while (count < length && text[count] && text[count] != '\r' && text[count] != '\n') {
-        width += font->sheet[font->width_offset + (uint8_t)text[count]];
-        ++count;
-    }
-    const struct game_text_run run = {
-        .role = role, .glyphs = (const uint8_t *)text, .length = count, .revealed = count,
-        .x = x, .y = y, .width = width, .height = font->line_height,
-        .font = font->sheet_index, .color = (dos_uint)cur_color_index_get(), .palette_index = (uint8_t)game_active_session()->surface.ink,
-    };
-    font->sink(font->sink_context, &run);
-}
-
-static void draw_text(enum game_text_role role, dos_int x, dos_int y,
-                      const dos_char *s, size_t first_line_limit)
+void text_draw_wrapped(dos_int x, dos_int y, dos_char *s)
 {
     dos_char c;
     dos_int px;
 
     px = x;
-    publish_line(role, x, y, s, first_line_limit);
     while ((c = *s++) != 0) {
         if (c == 0xa || c == 0xd) {
-            y += game_active_session()->text.line_height;
+            y += dialog_line_height;
             px = x;
-            publish_line(role, x, y, s, SIZE_MAX);
         } else {
             px += gfx_draw_char(px, y, c);
         }
     }
-}
-
-void game_text_draw(enum game_text_role role, dos_int x, dos_int y, const dos_char *s)
-{
-    draw_text(role, x, y, s, SIZE_MAX);
-}
-
-void game_text_draw_entry(dos_int x, dos_int y, const dos_char *s, size_t typed)
-{
-    draw_text(GAME_TEXT_PLAYER_ENTRY, x, y, s, typed);
-}
-
-void text_draw_wrapped(dos_int x, dos_int y, dos_char *s)
-{
-    game_text_draw(GAME_TEXT_GENERIC, x, y, s);
 }

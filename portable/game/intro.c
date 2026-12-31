@@ -1,19 +1,23 @@
 /* src/INTRO.C: Intro chapter driver and animation steps. */
 #include "game.h"
+#include "gfx_tween.h"
 #include "trace.h"
 
 /* The original intro only looked at the BIOS key buffer at its prompt
  * boundaries.  Keep that behavior for every other part of the game, but let
  * the portable Space shortcut be observed by the animation loops too. */
+static bool s_intro_active;
+static bool s_intro_skip_requested;
+
 dos_int intro_skip_poll(void)
 {
-    if (!game_active_session()->intro.active)
+    if (!s_intro_active)
         return 0;
-    if (game_active_session()->intro.skip_requested)
+    if (s_intro_skip_requested)
         return 1;
-    if (keyboard_peek_ascii(0x20)) {
+    if (keyboard_poll_nonblocking() == 0x20) {
         (void)keyboard_read_blocking_hotkeys();
-        game_active_session()->intro.skip_requested = true;
+        s_intro_skip_requested = true;
         return 1;
     }
     return 0;
@@ -21,7 +25,7 @@ dos_int intro_skip_poll(void)
 
 dos_int intro_skip_requested(void)
 {
-    return game_active_session()->intro.skip_requested ? 1 : 0;
+    return s_intro_skip_requested ? 1 : 0;
 }
 
 
@@ -137,7 +141,7 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
     dos_int oh;                             /* bp-02 */
     dos_int s, x;                           /* si, di */
 
-    if (*when > timer_poll_until(*when)) return;
+    if (*when > timer_poll()) return;   /* busy-poll site: see timer_poll() */
     s = (*idx)++;
     cmd = ev[s].f0;
     x = ev[s].f2 + dx0;
@@ -156,13 +160,13 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
         break;
     case -2:
         sound_stop_reset();
-        game_scene_cue(x, SCENE_INTRO);
+        stream_control_block_arm(x);
         break;
     default:
         if (n != 0)
             /* PORT: int-semantics-inventory.md fact 9 (n*step truncated to
                16 bits first, then sign-extended before the unsigned add). */
-            *when = (dos_ulong)(dos_long)dos_mul16(n, step) + game_active_session()->clock.ticks;
+            *when = (dos_ulong)(dos_long)dos_mul16(n, step) + timer_ticks;
         ox = *ph;
         oy = *pi;
         ow = *pj;
@@ -172,9 +176,9 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
         /* PORT (supervisor decision): q is dos_char **q (the flattened
            gbfee far-pointer table); q[cmd] is directly the bitmap pointer
            gbfee[cmd], not a byte-reinterpreted struct any more. */
-        game_active_session()->surface.object_tag = SCENE_INTRO;
+        gfx_tween_tag = GFX_TWEEN_TAG_INTRO;     /* frame interpolation observer tag, see gfx_tween.h */
         gfx_copy_rect(x, y, (const uint8_t *)q[cmd], c);
-        game_active_session()->surface.object_tag = 0;
+        gfx_tween_tag = 0;
         if (ow != 0)
             gfx_box(ox, oy, ow, oh);
         gfx_box(x, y, w, h);
@@ -195,7 +199,7 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
 void splash_draw_and_clear()
 {
     resource_load_record(0x33);
-    gfx_blit_bitmap(0, 0, game_active_session()->archive.decoded);
+    gfx_blit_bitmap(0, 0, ui_gfx_shadow_a);
     gfx_wipe_rect(0, 0, 0x140, 0xc8, 0, 0xc8);
 }
 
@@ -214,14 +218,13 @@ dos_int intro_wait_key()
         if (intro_skip_poll())
             return 0x20;
         if (keyboard_poll_nonblocking()) {
-            dos_int key = keyboard_read_blocking_hotkeys();
-            if (key == 0x0d)
+            if ((g8fc = keyboard_read_blocking_hotkeys()) == 0x0d)
                 return (0x0d);
-            else if (key == 0x1b)
-                return key;
-            else if (key == 0x20) {
-                game_active_session()->intro.skip_requested = true;
-                return key; /* portable shortcut: skip to player sign-in */
+            else if (g8fc == 0x1b)
+                return (g8fc);
+            else if (g8fc == 0x20) {
+                s_intro_skip_requested = true;
+                return (g8fc); /* portable shortcut: skip to player sign-in */
             }
         }
     }
@@ -246,15 +249,15 @@ void resource_ptr_table_build()
        now generated as `dos_char *buf[22]` with `#define gbfee buf` and
        `#define t4 (buf[1])` (generator fix landed, supervisor decision) --
        all 22 slots have real storage, plain indexing below. */
-    resource_load_record_alloc(0x34, (uint8_t **)&game_active_session()->intro.sprite_record);
+    resource_load_record_alloc(0x34, (uint8_t **)&gbfde);
     for (i = 0; i < 9; i++)
-        game_active_session()->intro.sprites[i] = (dos_char *) game_active_session()->intro.sprite_record + game_active_session()->intro.sprite_record[i] + 2;
+        gbfee[i] = (dos_char *) gbfde + gbfde[i] + 2;
     i = 9;
     for (j = 0; j < 9; i++, j++)
-        game_active_session()->intro.sprites[i] = game_active_session()->board.player_sprites + j * 674;
+        gbfee[i] = resource_stripe_table + j * 674;
     i = 0x12;
     for (j = 0x0c; j < 0x10; i++, j++)
-        game_active_session()->intro.sprites[i] = game_active_session()->board.player_sprites + j * 674;
+        gbfee[i] = resource_stripe_table + j * 674;
 }
 
 
@@ -263,7 +266,7 @@ void resource_ptr_table_build()
    pointer GLOBAL pushes its segment word then its offset word (rule 5). */
 void bitmap_blit_topleft()
 {
-    gfx_copy_rect(0, 0x20, (const uint8_t *)game_active_session()->intro.sprites[0], 0);
+    gfx_copy_rect(0, 0x20, (const uint8_t *)gbfee[0], 0);
 }
 
 
@@ -279,8 +282,6 @@ void intro_title_picture_redisplay(void) { hud_prompt_continue_clear(); anim_ste
 
 dos_int intro_run_chapter(void)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct sound_state *sound = &game_active_session()->sound;
     EMPIRES_TRACE("intro_run_chapter");
     dos_int key = 0;  /* PORT: MSVC /W4 cannot prove the `again=1;`-guarded
                           while loop below always runs at least once (it
@@ -290,23 +291,23 @@ dos_int intro_run_chapter(void)
     dos_int again, k;
 
     again = 1;
-    game_active_session()->intro.active = (game_active_session()->intro.skip_at_boot == 0);
-    game_active_session()->intro.skip_requested = false;
-    if (game_active_session()->intro.skip_at_boot == 0) {
-        surface->clip_bottom = 0x18f; surface->clip_left_pair = 0; surface->clip_right_pair = 0xa0;
+    s_intro_active = (g857 == 0);
+    s_intro_skip_requested = false;
+    if (g857 == 0) {
+        g96 = 0x18f; g98 = 0; g9a = 0xa0;
         gfx_color_select(0);
         gfx_clear_rect(0, 0, 0x140, 0xc8);
         resource_record_cache_load(0x35);
         splash_draw_and_clear();
-        resource_load_record_alloc(0x38, (uint8_t **)&game_active_session()->intro.script);
-        resource_load_record_alloc(0x37, (uint8_t **)&game_active_session()->intro.captions);
+        resource_load_record_alloc(0x38, (uint8_t **)&t1);
+        resource_load_record_alloc(0x37, (uint8_t **)&t2);
         resource_ptr_table_build();
-        gfx_copy_rect(0xec, 0x89, (const uint8_t *)game_active_session()->intro.sprites[1], 0);   /* t4 == buf[1] */
+        gfx_copy_rect(0xec, 0x89, (const uint8_t *)buf[1], 0);   /* t4 == buf[1] */
         bitmap_blit_topleft();
         gfx_box(0, 0, 0x140, 0xc8);
-        sound->repeat_flag = 1;
+        snd_flag2 = 1;
         resource_record_cache_reset(0x35);
-        intro_play_script((struct E *)(game_active_session()->intro.script + 2), 0x34, 0x1e, game_active_session()->intro.sprites);
+        intro_play_script((struct E *)(t1 + 2), 0x34, 0x1e, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
         hud_prompt_continue_draw();
@@ -315,7 +316,7 @@ top:
                 timer_deadline_arm(0x1bc6);
                 key = intro_wait_key();
                 switch (key) {
-                case 0x1b: if (dialog_run(&g139d) == 1) { game_active_session()->intro.active = false; return -1; } break;
+                case 0x1b: if (dialog_run(&g139d) == 1) { s_intro_active = false; return -1; } break;
                 case 0x20: goto skip_intro;
                 case -1:
                 case 0x0d: again = 0; break;
@@ -327,15 +328,15 @@ top:
                 anim_step_loop(0, 0xe8, 0xc8, 0x8a, 0, 0x20);
                 if (intro_skip_requested())
                     goto skip_intro;
-                if (surface->display == 2) gfx_color_select(5); else gfx_color_select(0xf);
-                game_text_draw(GAME_TEXT_INTRO_CAPTION, 8, 0x1e, game_active_session()->intro.captions + ((dos_int *)game_active_session()->intro.captions)[k] + 2);
+                if (display_mode == 2) gfx_color_select(5); else gfx_color_select(0xf);
+                text_draw_wrapped(8, 0x1e, t2 + ((dos_int *)t2)[k] + 2);
                 hud_prompt_continue_draw();
                 gfx_box(0, 0, 0x140, 0xc8);
                 while (again) {
                     timer_deadline_arm(0x1bc6);
                     key = intro_wait_key();
                     switch (key) {
-                    case 0x1b: if (dialog_run(&g139d) == 1) { game_active_session()->intro.active = false; return -1; } break;
+                    case 0x1b: if (dialog_run(&g139d) == 1) { s_intro_active = false; return -1; } break;
                     case 0x20: goto skip_intro;
                     case -1:
                     case 0x0d: again = 0; break;
@@ -353,34 +354,36 @@ top:
         anim_step_loop(0, 0x17e, 0xbc, 0x10, 0, 0xb6);
         if (intro_skip_requested())
             goto skip_intro;
-        surface->clip_top = 0; surface->clip_right_pair = 0x9f; sound->stream_flags = 1;
-        sound_cue_request(0x18);
-        intro_play_script((struct E *)(game_active_session()->intro.script + 0x344), 0xa, 0x2d, game_active_session()->intro.sprites);
+        g94 = 0; g9a = 0x9f; mus_flag = 1;
+        stream_control_block_arm(0x18);
+        intro_play_script((struct E *)(t1 + 0x344), 0xa, 0x2d, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
-        sound_intro_stream_reset();
-        sound->stream_flags = 0;
+        snd_on = 1;
+        sound_stop_reset();
+        mus_flag = 0;
         timer_wait_ticks(0xed);
-        intro_play_script((struct E *)(game_active_session()->intro.script + 0x498), 0x16, 0x1e, game_active_session()->intro.sprites);
+        intro_play_script((struct E *)(t1 + 0x498), 0x16, 0x1e, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
-        intro_play_script((struct E *)(game_active_session()->intro.script + 0x3e6), 0xb, 0x28, game_active_session()->intro.sprites);
+        intro_play_script((struct E *)(t1 + 0x3e6), 0xb, 0x28, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
         timer_wait_ticks(0xed);
-        sound->stream_flags = 1;
-        sound_cue_request(0x18);
-        intro_play_script((struct E *)(game_active_session()->intro.script + 0x66c), 0xb, 0x28, game_active_session()->intro.sprites);
+        mus_flag = 1;
+        stream_control_block_arm(0x18);
+        intro_play_script((struct E *)(t1 + 0x66c), 0xb, 0x28, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
-        sound->stream_flags = 0;
-        sound_intro_stream_reset();
-        intro_play_script((struct E *)(game_active_session()->intro.script + 0x5fa), 7, 0x1e, game_active_session()->intro.sprites);
+        mus_flag = 0;
+        snd_on = 1;
+        sound_stop_reset();
+        intro_play_script((struct E *)(t1 + 0x5fa), 7, 0x1e, gbfee);
         if (intro_skip_requested())
             goto skip_intro;
-        surface->clip_top = 0x10; surface->clip_bottom = 0x9f; surface->clip_left_pair = 4; surface->clip_right_pair = 0x9b;
-        game_free(game_active_session()->intro.script); game_free(game_active_session()->intro.captions); game_free(game_active_session()->intro.sprite_record);   /* t3 == gbfde */
-        game_active_session()->intro.active = false;
+        g94 = 0x10; g96 = 0x9f; g98 = 4; g9a = 0x9b;
+        free(t1); free(t2); free(gbfde);   /* t3 == gbfde */
+        s_intro_active = false;
     } else {
         gfx_color_select(0);
         gfx_clear_rect(0, 0, 0x140, 0xc8);
@@ -392,14 +395,14 @@ skip_intro:
     /* Space is a host convenience shortcut.  Stop intro audio and free the
      * chapter-owned allocations before continuing to slot_menu_run(). */
     EMPIRES_TRACE("intro_skip_to_player_sign_in");
-    game_active_session()->intro.active = false;
+    s_intro_active = false;
     sound_stop_reset();
-    sound->stream_flags = 0;
-    sound_intro_stream_prime();
-    surface->clip_top = 0x10; surface->clip_bottom = 0x9f; surface->clip_left_pair = 4; surface->clip_right_pair = 0x9b;
-    game_free(game_active_session()->intro.script); game_free(game_active_session()->intro.captions); game_free(game_active_session()->intro.sprite_record);
-    game_active_session()->intro.script = NULL;
-    game_active_session()->intro.captions = NULL;
-    game_active_session()->intro.sprite_record = NULL;
+    mus_flag = 0;
+    snd_on = 1;
+    g94 = 0x10; g96 = 0x9f; g98 = 4; g9a = 0x9b;
+    free(t1); free(t2); free(gbfde);
+    t1 = NULL;
+    t2 = NULL;
+    gbfde = NULL;
     return 1;
 }

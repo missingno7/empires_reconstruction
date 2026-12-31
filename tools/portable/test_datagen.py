@@ -11,7 +11,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 THIS_FILE = Path(__file__).resolve()
 ROOT = THIS_FILE.parents[2]
@@ -26,23 +25,11 @@ class DatagenTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         out_root = Path(cls.tmp.name)
-        # Every historical symbol is emitted here, and two ported units own
-        # storage the way PROMPTS.C and RESCACHE.C did before runs owned it.
-        ported = out_root / 'ported'
-        ported.mkdir()
-        (ported / 'prompts.c').write_text(
-            'dos_int  gb80 = 4;\ndos_char energy_meter = 4;\n'
-            'dos_int  hud_prompt_kind = 0;\ndos_int  gb85 = 0;\n', 'utf-8')
-        (ported / 'rescache.c').write_text('dos_int music_track_handle = -1;\n', 'utf-8')
-        cls.ported = ported
-        cls.report, cls.aux = cls.full_inventory(out_root)
+        cls.report, cls.aux = dg.generate(
+            out_generated=out_root / 'portable/generated',
+            out_docs=out_root / 'docs/portable',
+            verbose=False)
         cls.out_root = out_root
-
-    @classmethod
-    def full_inventory(cls, out_root):
-        with mock.patch.object(dg, 'PORTED_GAME_DIR', cls.ported):
-            return dg.generate(out_root / 'portable/generated', out_root / 'docs/portable',
-                               verbose=False, run_owned=frozenset())
 
     @classmethod
     def tearDownClass(cls):
@@ -65,7 +52,8 @@ class DatagenTests(unittest.TestCase):
         try:
             dg.Path.exists = lambda self: False if self == dg.EXE_PATH else real_exists(self)
             out2 = Path(tempfile.mkdtemp())
-            report2, aux2 = self.full_inventory(out2)
+            report2, aux2 = dg.generate(out2 / 'portable/generated', out2 / 'docs/portable',
+                                         verbose=False)
         finally:
             dg.Path.exists = real_exists
         self.assertFalse(report2['exe_cross_check']['checked'])
@@ -234,7 +222,7 @@ class DatagenTests(unittest.TestCase):
     def test_generation_is_deterministic(self):
         out2 = Path(tempfile.mkdtemp())
         try:
-            self.full_inventory(out2)
+            dg.generate(out2 / 'portable/generated', out2 / 'docs/portable', verbose=False)
             gen1 = self.out_root / 'portable/generated'
             gen2 = out2 / 'portable/generated'
             for name in ('game_data.h', 'game_data.c', 'game_state.h', 'game_state.c',
@@ -767,25 +755,6 @@ class DatagenTests(unittest.TestCase):
             self.assertIn(f'(void (*)(void)){fn}', source)
         self.assertIn('#include "game_funcs.h"', source)
 
-    # -- storage owned by a run ---------------------------------------------
-
-    def test_run_owned_storage_is_not_emitted_and_checked_in_files_are_current(self):
-        retired = dg.run_owned_names()
-        with tempfile.TemporaryDirectory() as work:
-            generated, docs = Path(work) / 'generated', Path(work) / 'docs'
-            _, aux = dg.generate(generated, docs, verbose=False)
-            for path in generated.iterdir():
-                self.assertEqual(path.read_bytes(), (dg.GENERATED_DIR / path.name).read_bytes(), path.name)
-            self.assertEqual((docs / 'state-map.md').read_bytes(), (dg.DOCS_DIR / 'state-map.md').read_bytes())
-            emitted = (generated / 'game_data.h').read_text('utf-8') + (generated / 'game_state.h').read_text('utf-8')
-        # The standalone debug menu still has its own dialog_box_w in dialog.c.
-        emitted = '\n'.join(line for line in emitted.splitlines() if 'defined in portable/game/' not in line)
-        by_primary = {s['primary']: s for s in aux['symbols']}
-        self.assertLessEqual(retired, by_primary.keys())
-        for name in retired:
-            self.assertEqual(by_primary[name]['definition_site'], 'run-owned', name)
-            self.assertIsNone(re.search(rf'^extern .*\b{name}\b[^/]*;', emitted, re.M), name)
-
     # -- ported-C-owned DATA (point 5) --------------------------------------
 
     def test_ported_c_owned_data_gets_extern_declarations(self):
@@ -857,8 +826,8 @@ class DatagenTests(unittest.TestCase):
         # headers (game_structs.h AND game_funcs.h), independent of the
         # short-name rule.
         fields = dg.scan_struct_field_names()
-        for f in ('kind', 'bitmap', 'flag', 'text', 'title', 'records', 'callbacks',
-                  'count', 'label', 'width'):
+        for f in ('kind', 'rot', 'flag', 'text', 'title', 'records', 'callbacks',
+                  'idx', 'sel', 'width'):
             self.assertIn(f, fields, f)
         # alias_macro_block_reason blocks a same-named alias of ANY length.
         self.assertEqual(dg.alias_macro_block_reason('records', fields),

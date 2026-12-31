@@ -118,6 +118,7 @@ _Static_assert(sizeof(struct actor_record) == 32, "actor_record must match struc
  * offset from actor_record_table (e.g. inside a spare actor_state_table
  * slot the test does not otherwise use).
  */
+#define SPRITE_SCRIPT_BASE ((dos_uchar *)actor_record_table)
 
 /* Bytecode dispatch opcode set (asm/SPRITES.ASM sprite_script_frame_driver,
  * F_4B0C).  VERIFIED against the real table:

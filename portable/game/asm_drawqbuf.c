@@ -21,13 +21,12 @@
 
 void draw_queue_reset(void)
 {
-    game_active_session()->board.hit_rectangles[0] = 0; /* mov di,2f30h; mov byte ptr [di],0 */
+    g2f30[0] = 0; /* mov di,2f30h; mov byte ptr [di],0 */
 }
 
 void draw_queue_append(dos_char attr, dos_int x, dos_int y, dos_int color, dos_int height)
 {
-    struct board_state *board = &game_active_session()->board;
-    dos_uchar count = board->hit_rectangles[0];                 /* mov bl,[di] */
+    dos_uchar count = g2f30[0];                 /* mov bl,[di] */
     /* al=bl; shl al,1; shl al,1; add al,bl -- an 8-BIT (not 16-bit) multiply
      * by 5; the ASM zero-extends the truncated byte into AX afterwards
      * (`sub ah,ah`), so a count >= 52 wraps the record offset within the
@@ -36,9 +35,9 @@ void draw_queue_append(dos_char attr, dos_int x, dos_int y, dos_int color, dos_i
      * caller can reach this, same class of preserved-but-unreachable
      * hazard as asm_boardcol.c/asm_rectq.c. */
     dos_uchar record_off = (dos_uchar)(count * 5u);
-    dos_uchar *rec = &board->hit_rectangles[1] + record_off;      /* inc di; add di,ax */
+    dos_uchar *rec = &g2f30[1] + record_off;      /* inc di; add di,ax */
 
-    board->hit_rectangles[0] = (dos_uchar)(count + 1u);           /* inc byte ptr [di] (the ORIGINAL di, before the advance above) */
+    g2f30[0] = (dos_uchar)(count + 1u);           /* inc byte ptr [di] (the ORIGINAL di, before the advance above) */
 
     rec[0] = (dos_uchar)attr;                     /* mov al,[bp+4]; stosb */
     rec[1] = dos_lo8((uint16_t)x);                 /* mov ax,[bp+6]; mov ah,bl(=y lo) -- al half */

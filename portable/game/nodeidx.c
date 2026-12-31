@@ -5,5 +5,5 @@
 
 dos_int campaign_node_index(void)
 {
-    return (game_active_session()->campaign.node & 7) / 2;
+    return (campaign_round_node_cursor & 7) / 2;
 }

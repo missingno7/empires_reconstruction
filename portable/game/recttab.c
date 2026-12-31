@@ -18,17 +18,16 @@
  * exactly one record -- and decrement the count byte). */
 void record_table_delete_compact(dos_int key)
 {
-    struct board_state *board = &game_active_session()->board;
-    dos_uchar count = board->hit_rectangles[0];
+    dos_uchar count = g2f30[0];
     dos_uchar k;
 
     for (k = 0; k < count; k++) {
-        dos_uchar *rec = board->hit_rectangles + 1 + (dos_uint)k * 5;
+        dos_uchar *rec = g2f30 + 1 + (dos_uint)k * 5;
         if (rec[0] == (dos_uchar)key) {
             dos_uchar after = (dos_uchar)(count - k - 1);
             if (after)
                 memmove(rec, rec + 5, (size_t)after * 5);
-            board->hit_rectangles[0] = (dos_uchar)(count - 1);
+            g2f30[0] = (dos_uchar)(count - 1);
             return;
         }
     }
@@ -58,8 +57,8 @@ dos_int rect_table_hit_id(dos_int x, dos_int y, dos_int w, dos_int h)
     dos_uint qfar = (dos_uint)(qxy + qwh);
     dos_uchar x2 = (dos_uchar)((qfar & 0xFF) - 1);
     dos_uchar y2 = (dos_uchar)(((qfar >> 8) & 0xFF) - 1);
-    dos_uchar count = game_active_session()->board.hit_rectangles[0];
-    dos_uchar *rp = game_active_session()->board.hit_rectangles + 1;
+    dos_uchar count = g2f30[0];
+    dos_uchar *rp = g2f30 + 1;
     dos_uchar k;
 
     for (k = 0; k < count; k++, rp += 5) {
@@ -101,20 +100,18 @@ dos_int rect_table_hit_id(dos_int x, dos_int y, dos_int w, dos_int h)
  * buffers through wider pointer types"). */
 dos_int record_panel_rebuild(void)
 {
-    struct sound_state *sound = &game_active_session()->sound;
-    struct opl_state *opl = &game_active_session()->opl;
-    dos_char *p = sound->track_buffer + 8;   /* bp-04, historical `char far *p` */
+    dos_char *p = gc5da + 8;   /* bp-04, historical `char far *p` */
     dos_int i;                  /* si, historical register int i */
 
-    memset(opl->channel_enabled, 0, 9);
-    movmem(sound->track_buffer + 0x11, opl->channel_offset, 9);
+    memset(gc6ab, 0, 9);
+    movmem(gc5da + 0x11, gca62, 9);
     for (i = 0; i < 9; i++, p++) {
         if (*p != -1) {
             dos_uint slot = (dos_uint)*p * 0x38;
-            dos_int a = (dos_int)(0x3f - sound->track_buffer[i + 0x1a] * 9);
-            dos_wr16((opl_program() + 114) + slot, (uint16_t)a);
-            voice_slot_load_pair(i, ((dos_char *)opl_program() + 72) + slot);
-            opl->channel_enabled[i] = 1;
+            dos_int a = (dos_int)(0x3f - gc5da[i + 0x1a] * 9);
+            dos_wr16(g3044 + slot, (uint16_t)a);
+            voice_slot_load_pair(i, g301a + slot);
+            gc6ab[i] = 1;
         }
     }
     return 0;

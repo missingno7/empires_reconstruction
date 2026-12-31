@@ -37,6 +37,7 @@
  * every `dst = src;` below is written that way.
  */
 #include "game.h"
+#include "gfx_tween.h"
 
 static void board_platform_copy_visible(int index, dos_int x, dos_int y, const uint8_t *bitmap)
 {
@@ -45,33 +46,32 @@ static void board_platform_copy_visible(int index, dos_int x, dos_int y, const u
      * this call.  Draw the platform once in screen space so tween capture
      * sees the real background underneath it, not the platform copied from
      * the source buffer. */
-    game_active_session()->surface.object_tag = (SCENE_PLATFORM + index);
+    gfx_tween_tag = GFX_TWEEN_TAG_PLATFORM(index);
     gfx_copy_rect(x, y, bitmap, 0);
-    game_active_session()->surface.object_tag = 0;
+    gfx_tween_tag = 0;
 }
 
 /* ---- F_200F (original code at 0x200F) ---- */
 void resource_icon_table_load(void)
 {
-    struct board_state *board = &game_active_session()->board;
     dos_int i;
     for (i = 0; i < 4; ++i)
-        resource_load_record_into((dos_uint)(i + 5), (uint8_t *)board->climb_tiles[i]);
+        resource_load_record_into((dos_uint)(i + 5), (uint8_t *)a6f2a[i]);
     for (i = 0; i < 7; ++i)
-        resource_load_record_into((dos_uint)(i + 0xa), (uint8_t *)board->unit_frames[i]);
-    resource_load_record_into(9, (uint8_t *)board->icon_sheet_09);
-    resource_load_record_into(0x11, (uint8_t *)board->moving_unit);
-    resource_load_record_into(0x12, (uint8_t *)board->icon_sheet_12);
-    resource_load_record_into(0x2e, (uint8_t *)board->icon_sheet_2e);
-    resource_load_record_into(0x2f, (uint8_t *)board->platform_horizontal);
-    resource_load_record_into(0x30, (uint8_t *)board->platform_vertical);
-    resource_load_record_into(0x27, (uint8_t *)board->switch_reset);
-    resource_load_record_into(0x28, (uint8_t *)board->lever_set);
-    resource_load_record_into(0x29, (uint8_t *)board->trigger);
-    resource_load_record_into(0x2a, (uint8_t *)board->switch_set);
-    resource_load_record_into(0x2b, (uint8_t *)board->lever_reset);
-    resource_load_record_into(0x2c, (uint8_t *)board->artifact_pickup);
-    resource_load_record_into(0x2d, (uint8_t *)board->energy_pickup);
+        resource_load_record_into((dos_uint)(i + 0xa), (uint8_t *)a893c[i]);
+    resource_load_record_into(9, (uint8_t *)g6e88[0]);
+    resource_load_record_into(0x11, (uint8_t *)gb1cc[0]);
+    resource_load_record_into(0x12, (uint8_t *)g9990[0]);
+    resource_load_record_into(0x2e, (uint8_t *)g7904[0]);
+    resource_load_record_into(0x2f, (uint8_t *)g6ac4[0]);
+    resource_load_record_into(0x30, (uint8_t *)g6ca6[0]);
+    resource_load_record_into(0x27, (uint8_t *)g9ae0[0]);
+    resource_load_record_into(0x28, (uint8_t *)g99da[0]);
+    resource_load_record_into(0x29, (uint8_t *)g9c50[0]);
+    resource_load_record_into(0x2a, (uint8_t *)g9b6e[0]);
+    resource_load_record_into(0x2b, (uint8_t *)g9a5c[0]);
+    resource_load_record_into(0x2c, (uint8_t *)g7400[0]);
+    resource_load_record_into(0x2d, (uint8_t *)g735e[0]);
 }
 
 
@@ -81,8 +81,8 @@ void resource_scoreboard_unpack(void)
     dos_char *d;
     dos_char *s;
     dos_int i;
-    d = game_active_session()->board.object_markers;
-    s = (dos_char *)(game_active_session()->archive.decoded + 2);
+    d = g2380[0];
+    s = (dos_char *)(ui_gfx_shadow_a + 2);
     resource_load_record(0x26);
     for (i = 0; i < 8; ++i) {
         memmove(d, s, 0x82);
@@ -105,10 +105,10 @@ void resource_scoreboard_unpack(void)
    other; the constant index folds to a direct displacement (rule 2). */
 void sprite_load_boot_sheets(void)
 {
-    resource_load_record_into(0, game_active_session()->text.font_data[0]);
-    resource_load_record_into(1, game_active_session()->text.font_data[1]);
-    game_active_session()->text.sheets[0] = game_active_session()->text.font_data[0];
-    game_active_session()->text.sheets[1] = game_active_session()->text.font_data[1];
+    resource_load_record_into(0, g9cf2);
+    resource_load_record_into(1, ga6b6);
+    gc0d6[0] = g9cf2;
+    gc0d6[1] = ga6b6;
 }
 
 
@@ -120,14 +120,13 @@ void sprite_load_boot_sheets(void)
    the one register variable. */
 void resource_stripe_table_load(void)
 {
-    struct board_state *board = &game_active_session()->board;
     dos_int i;
 
     resource_load_record(4);
-    board->player_sprites = game_alloc(0x3c8e);
+    resource_stripe_table = malloc(0x3c8e);
     for (i = 0; i < 23; i++)
-        movmem(game_active_session()->archive.decoded + i * 676 + 2, board->player_sprites + i * 674, 674);
-    movmem(game_active_session()->archive.decoded + 0x3cbe, board->cooled_cursor, 674);
+        movmem(ui_gfx_shadow_a + i * 676 + 2, resource_stripe_table + i * 674, 674);
+    movmem(ui_gfx_shadow_a + 0x3cbe, g96ee, 674);
 }
 
 
@@ -138,7 +137,7 @@ void resource_stripe_table_load(void)
    DX:AX -- farmalloc, CC.LIB at IP 0E9B4h (substrate/LIB_FMALLOC.json). */
 void hud_arena_init(void)
 {
-    game_active_session()->board.terrain_sprite_data = game_alloc((size_t)0x55f0UL);   /* PORT: farmalloc(0x55f0L) -> malloc (rule 4/6) */
+    g99d6 = malloc((size_t)0x55f0UL);   /* PORT: farmalloc(0x55f0L) -> malloc (rule 4/6) */
     resource_icon_table_load();
     resource_scoreboard_unpack();
     hud_icons_load();
@@ -150,11 +149,11 @@ void hud_arena_init(void)
    far pointer into the 0x2a2-byte sprite table. */
 void sprite_draw_cursor(void)
 {
-    if (game_active_session()->hud.scroll_cooldown) {
-        gfx_copy_rect(game_active_session()->player.x, game_active_session()->player.y, game_active_session()->board.cooled_cursor, 0);
-        game_active_session()->hud.scroll_cooldown--;
+    if (g072c) {
+        gfx_copy_rect(g0736, g0738, g96ee, 0);
+        g072c--;
     }
-    gfx_copy_rect(game_active_session()->player.x, game_active_session()->player.y, (const uint8_t *)(game_active_session()->board.player_sprites + game_active_session()->player.animation_frame * 0x2a2), game_active_session()->player.facing_left);
+    gfx_copy_rect(g0736, g0738, (const uint8_t *)(resource_stripe_table + g072e * 0x2a2), g073a);
 }
 
 
@@ -166,24 +165,24 @@ void board_redraw_view(void)
     dos_int w4, w2;
     dos_int x, y;
 
-    if (game_active_session()->player.x < 8) {
+    if (cursor_x < 8) {
         x = 8;
         w4 = 0x28;
-    } else if (game_active_session()->player.x + 0x27 > 0x137) {
-        x = game_active_session()->player.x;
-        w4 = 0x138 - game_active_session()->player.x;
+    } else if (cursor_x + 0x27 > 0x137) {
+        x = cursor_x;
+        w4 = 0x138 - cursor_x;
     } else {
-        x = game_active_session()->player.x;
+        x = cursor_x;
         w4 = 0x28;
     }
-    if (game_active_session()->player.y < 0x10) {
+    if (cursor_y < 0x10) {
         y = 0x10;
         w2 = 0x28;
-    } else if (game_active_session()->player.y + 0x27 > 0x9f) {
-        y = game_active_session()->player.y;
-        w2 = 0xa0 - game_active_session()->player.y;
+    } else if (cursor_y + 0x27 > 0x9f) {
+        y = cursor_y;
+        w2 = 0xa0 - cursor_y;
     } else {
-        y = game_active_session()->player.y;
+        y = cursor_y;
         w2 = 0x28;
     }
     gfx_wipe_rect(x, y + 0xb8, w4, w2, x, y);
@@ -193,47 +192,45 @@ void board_redraw_view(void)
 /* ---- F_233E (original code at 0x233E) ---- */
 void board_scan_wipe_effect(dos_int i)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct board_state *board = &game_active_session()->board;
     dos_int k;
 
     sound_stop_reset();
-    game_active_session()->hud.scroll_cooldown = 0;
-    sound_cue_request(0x0d);
-    surface->clip_bottom = 0x190;
+    hud_scroll_cooldown_ticks = 0;
+    stream_control_block_arm(0x0d);
+    g96 = 0x190;
     board_redraw_view();
-    surface->queue_dirty = 1;
+    gbc = 1;
     for (k = 1; k < 5; k++) {
         timer_deadline_arm(0x18);
-        surface->dirty_next = game_active_session()->archive.record;
+        rect_queue_write_ptr = ui_gfx_blob;
         /* PORT: cel is generated as a flat uint8_t[3965] (historical
          * `struct CEL cel[]`, 0x319 bytes/record, no portable struct yet --
          * see docs/portable/state-map.md); &cel[k] -> cel + k*0x319. */
-        gfx_blit_bitmap(board->exit_x[i], board->exit_y[i] + 0xb8, board->exit_markers + (size_t)k * 0x319);
-        gfx_wipe_rect(board->exit_x[i], board->exit_y[i] + 0xb8, 0x2e, 0x21, board->exit_x[i], board->exit_y[i]);
-        gfx_copy_rect(game_active_session()->player.x, game_active_session()->player.y, (const uint8_t *)(board->player_sprites + game_active_session()->player.animation_frame * 0x2a2), game_active_session()->player.facing_left);
+        gfx_blit_bitmap(xa[i], ya[i] + 0xb8, cel + (size_t)k * 0x319);
+        gfx_wipe_rect(xa[i], ya[i] + 0xb8, 0x2e, 0x21, xa[i], ya[i]);
+        gfx_copy_rect(cursor_x, cursor_y, (const uint8_t *)(pool + g72e * 0x2a2), cursor_facing_left);
         rect_queue_flush();
         timer_deadline_wait();
     }
     board_redraw_view();
     for (k = 12; k < 16; k++) {
         timer_deadline_arm(0x18);
-        surface->dirty_next = game_active_session()->archive.record;
-        gfx_wipe_rect(board->exit_x[i], board->exit_y[i] + 0xb8, 0x2e, 0x28, board->exit_x[i], board->exit_y[i]);
+        rect_queue_write_ptr = ui_gfx_blob;
+        gfx_wipe_rect(xa[i], ya[i] + 0xb8, 0x2e, 0x28, xa[i], ya[i]);
         board_redraw_view();
-        gfx_copy_rect(board->exit_x[i] + 4, board->exit_y[i], (const uint8_t *)(board->player_sprites + k * 0x2a2), game_active_session()->player.facing_left);
+        gfx_copy_rect(xa[i] + 4, ya[i], (const uint8_t *)(pool + k * 0x2a2), cursor_facing_left);
         rect_queue_flush();
         timer_deadline_wait();
     }
-    surface->queue_dirty = 0;
-    sound_cue_request(0x0d);
+    gbc = 0;
+    stream_control_block_arm(0x0d);
     for (k = 3; k >= 0; k--) {
         timer_deadline_arm(0x18);
-        gfx_blit_bitmap(board->exit_x[i], board->exit_y[i], board->exit_markers + (size_t)k * 0x319);
-        gfx_box(board->exit_x[i], board->exit_y[i], 0x2e, 0x21);
+        gfx_blit_bitmap(xa[i], ya[i], cel + (size_t)k * 0x319);
+        gfx_box(xa[i], ya[i], 0x2e, 0x21);
         timer_deadline_wait();
     }
-    surface->clip_bottom = 0x9f;
+    g96 = 0x9f;
 }
 
 
@@ -247,7 +244,7 @@ dos_int f250c(dos_int i)
 {
     dos_uchar a;
     dos_uchar *p;
-    p = (dos_uchar *)(game_active_session()->board.room + i * 3 + 0x2ac);
+    p = (dos_uchar *)(board_records + i * 3 + 0x2ac);
     if ((a = *p) != 0) {
         if ((a &= 15) != 0) {
             *p = (dos_uchar)((*p & 0xf0) | (6 - a));
@@ -264,7 +261,7 @@ dos_int f250c(dos_int i)
 /* ---- F_257D (original code at 0x257D) ---- */
 dos_int point_in_hotspot_rect(dos_int x, dos_int y)
 {
-    if (x >= game_active_session()->player.x && x <= game_active_session()->player.x + 0x1f && y >= game_active_session()->player.y && y <= game_active_session()->player.y + 0x27)
+    if (x >= cursor_x && x <= cursor_x + 0x1f && y >= cursor_y && y <= cursor_y + 0x27)
         return 1;
     return 0;
 }
@@ -274,13 +271,11 @@ dos_int point_in_hotspot_rect(dos_int x, dos_int y)
 /* Update the ten moving board records and redraw the changed cells. */
 void board_update_moving_records(void)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct board_state *board = &game_active_session()->board;
     dos_int i, index;
     dos_uchar flag;
     dos_uchar *p;
     dos_uint x, y;
-    p = (dos_uchar *)(board->room + 684);
+    p = (dos_uchar *)(board_records + 684);
     for (i = 0; i < 10; i++, p += 3) {
         if ((flag = *p) & 15) {
             if (!(--*p & 15))
@@ -309,10 +304,10 @@ void board_update_moving_records(void)
                         y -= 8;
                         gfx_wipe_rect((dos_int)x, (dos_int)y, 16, 64, (dos_int)x, (dos_int)(y - 184));
                         p[2] -= 8;
-                        surface->clip_bottom = 359; gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)board->platform_vertical, 0); surface->clip_bottom = 159;
-                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y - 184), (const uint8_t *)board->platform_vertical);
-                        board->room[index - 38] = 7;
-                        board->room[index + 190] = 0;
+                        g96 = 359; gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)g6ca6[0], 0); g96 = 159;
+                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y - 184), (const uint8_t *)g6ca6[0]);
+                        board_records[index - 38] = 7;
+                        board_records[index + 190] = 0;
                     }
                 } else {
                     if (point_in_hotspot_rect((dos_int)(x + 4), (dos_int)(y - 120)))
@@ -321,10 +316,10 @@ void board_update_moving_records(void)
                         gfx_wipe_rect((dos_int)x, (dos_int)(y + 144), 16, 56, (dos_int)x, (dos_int)y);
                         p[2] += 8;
                         gfx_wipe_rect((dos_int)x, (dos_int)y, 16, 64, (dos_int)x, (dos_int)(y - 184));
-                        surface->clip_bottom = 359; gfx_copy_rect((dos_int)x, (dos_int)(y + 8), (const uint8_t *)board->platform_vertical, 0); surface->clip_bottom = 159;
-                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y + 8 - 184), (const uint8_t *)board->platform_vertical);
-                        board->room[index + 228] = 7;
-                        board->room[index] = 0;
+                        g96 = 359; gfx_copy_rect((dos_int)x, (dos_int)(y + 8), (const uint8_t *)g6ca6[0], 0); g96 = 159;
+                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y + 8 - 184), (const uint8_t *)g6ca6[0]);
+                        board_records[index + 228] = 7;
+                        board_records[index] = 0;
                     }
                 }
             } else {
@@ -336,10 +331,10 @@ void board_update_moving_records(void)
                         x -= 8;
                         gfx_wipe_rect((dos_int)x, (dos_int)y, 64, 16, (dos_int)x, (dos_int)(y - 184));
                         p[1] -= 4;
-                        surface->clip_bottom = 359; gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)board->platform_horizontal, 0); surface->clip_bottom = 159;
-                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y - 184), (const uint8_t *)board->platform_horizontal);
-                        board->room[index - 1] = 7;
-                        board->room[index + 5] = 0;
+                        g96 = 359; gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)g6ac4[0], 0); g96 = 159;
+                        board_platform_copy_visible(i, (dos_int)x, (dos_int)(y - 184), (const uint8_t *)g6ac4[0]);
+                        board_records[index - 1] = 7;
+                        board_records[index + 5] = 0;
                     }
                 } else {
                     if (point_in_hotspot_rect((dos_int)(x + 64), (dos_int)(y - 180)))
@@ -348,10 +343,10 @@ void board_update_moving_records(void)
                         gfx_wipe_rect((dos_int)x, (dos_int)(y + 144), 56, 16, (dos_int)x, (dos_int)y);
                         gfx_wipe_rect((dos_int)x, (dos_int)y, 64, 16, (dos_int)x, (dos_int)(y - 184));
                         p[1] += 4;
-                        surface->clip_bottom = 359; gfx_copy_rect((dos_int)(x + 8), (dos_int)y, (const uint8_t *)board->platform_horizontal, 0); surface->clip_bottom = 159;
-                        board_platform_copy_visible(i, (dos_int)(x + 8), (dos_int)(y - 184), (const uint8_t *)board->platform_horizontal);
-                        board->room[index + 6] = 7;
-                        board->room[index] = 0;
+                        g96 = 359; gfx_copy_rect((dos_int)(x + 8), (dos_int)y, (const uint8_t *)g6ac4[0], 0); g96 = 159;
+                        board_platform_copy_visible(i, (dos_int)(x + 8), (dos_int)(y - 184), (const uint8_t *)g6ac4[0]);
+                        board_records[index + 6] = 7;
+                        board_records[index] = 0;
                     }
                 }
             }
@@ -369,12 +364,11 @@ void board_update_moving_records(void)
  * extending dos_uint cast reproduces the same result. */
 void board_mark_record_cells(void)
 {
-    struct board_state *board = &game_active_session()->board;
     dos_int i, index, stride, j;
     dos_uchar flag;
     dos_uchar *p;
     dos_uint x, y;
-    p = (dos_uchar *)(board->room + 684);
+    p = (dos_uchar *)(board_records + 684);
     for (i = 0; i < 10; i++, p += 3) {
         if ((flag = *p) != 0) {
             x = (dos_uint)p[1];
@@ -384,14 +378,14 @@ void board_mark_record_cells(void)
             y += 180;
             x -= 4;
             if (flag & 128) {
-                gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)board->platform_vertical, 0);
+                gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)g6ca6[0], 0);
                 stride = 38;
             } else {
-                gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)board->platform_horizontal, 0);
+                gfx_copy_rect((dos_int)x, (dos_int)y, (const uint8_t *)g6ac4[0], 0);
                 stride = 1;
             }
             for (j = 0; j < 6; j++, index += stride)
-                board->room[index] = 7;
+                board_records[index] = 7;
         }
     }
 }
@@ -400,7 +394,6 @@ void board_mark_record_cells(void)
 /* ---- F_2986 (original code at 0x2986) ---- */
 void f2986(dos_uchar *p)
 {
-    struct surface_state *surface = &game_active_session()->surface;
     dos_int saved;
     dos_int n;
     dos_int col_off;   /* renamed from the historical `off` -- collides with the
@@ -408,20 +401,20 @@ void f2986(dos_uchar *p)
     dos_int di;
     dos_int i;
 
-    saved = surface->queue_dirty;
+    saved = gbc;
     di = p[0] * 2;
     n = p[1];
-    gfx_copy_rect(di, n + 0xb8, (const uint8_t *)game_active_session()->board.moving_unit, 0);
-    surface->queue_dirty = 0;
+    gfx_copy_rect(di, n + 0xb8, (const uint8_t *)gb1cc[0], 0);
+    gbc = 0;
     i = p[4] + 5;
     while (i < 10) {
         if (p[i] == 0)
             break;
         col_off = (i - 5) * 10 + di + 6;
-        gfx_copy_rect(col_off, n + 0xb9, (const uint8_t *)game_active_session()->board.unit_frames[p[i] - 1], 0);
+        gfx_copy_rect(col_off, n + 0xb9, (const uint8_t *)a893c[p[i] - 1], 0);
         ++i;
     }
-    surface->queue_dirty = saved;
+    gbc = saved;
 }
 
 
@@ -431,7 +424,7 @@ dos_char *record_field_skip_n(dos_int n)
     dos_uchar *p;
     dos_int i;
 
-    p = (dos_uchar *)(game_active_session()->board.room_objects + (*game_active_session()->board.room_objects) * 4 + 2);
+    p = (dos_uchar *)(record_table_root + (*record_table_root) * 4 + 2);
     for (i = 0; i < n; i++)
         p += *p;
     return (dos_char *)p;
@@ -443,7 +436,7 @@ dos_char *record_field_skip_n(dos_int n)
 dos_uchar *record_table_level4_ptr(void)
 {
     dos_uchar *p;
-    p = (dos_uchar *)(game_active_session()->board.room_objects + *game_active_session()->board.room_objects * 4 + 1);
+    p = (dos_uchar *)(record_table_root + *record_table_root * 4 + 1);
     p = (dos_uchar *)record_field_skip_n(*p);
     p += *p * 3 + 1;
     p += *p * 12 + 1;
@@ -455,10 +448,8 @@ dos_uchar *record_table_level4_ptr(void)
 /* F_2AE2 -- the board redraw.  Plain C.  The module is on the TASM path:
    the two  83 E3 3F  (and bx,3fh) at 2C31 and 2D78 are the short AND form
    TASM picks and TCC's own writer does not. */
-void board_redraw_paint(struct beam_plane *beam)
+void board_redraw_paint(void)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct board_state *board = &game_active_session()->board;
     dos_uchar c;
     dos_uchar *p;
     dos_uchar *q;
@@ -468,22 +459,21 @@ void board_redraw_paint(struct beam_plane *beam)
     dos_int w2;
     dos_int i, j;
 
-    beam_plane_reset(beam, surface->display == 5 && game_active_session()->campaign.node != 0x2a);
-    if (game_active_session()->campaign.node == 0x2a)
+    if (campaign_round_node_cursor == 0x2a)
         return;
-    board->room_objects = board->room + 0x2ca;
-    gfx_blit_bitmap(8, 0xc8, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0x54, 0xc8, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0xa0, 0xc8, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0xec, 0xc8, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(8, 0x110, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0x54, 0x110, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0xa0, 0x110, (const uint8_t *)board->terrain_backdrop);
-    gfx_blit_bitmap(0xec, 0x110, (const uint8_t *)board->terrain_backdrop);
-    surface->clip_bottom = 0x190;
-    if (value_parity(game_active_session()->campaign.node) != 0) {
-        resource_load_record((dos_uint)(board->terrain_index + 0x101e));
-        gfx_copy_rect(8, 0xc8, game_active_session()->archive.decoded, 0);
+    record_table_root = board_records + 0x2ca;
+    gfx_blit_bitmap(8, 0xc8, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0x54, 0xc8, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0xa0, 0xc8, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0xec, 0xc8, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(8, 0x110, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0x54, 0x110, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0xa0, 0x110, (const uint8_t *)s8c12);
+    gfx_blit_bitmap(0xec, 0x110, (const uint8_t *)s8c12);
+    g96 = 0x190;
+    if (value_parity(campaign_round_node_cursor) != 0) {
+        resource_load_record((dos_uint)(g73c + 0x101e));
+        gfx_copy_rect(8, 0xc8, ui_gfx_shadow_a, 0);
     }
     n = *(q = record_table_level4_ptr());
     p = q + 1;
@@ -491,64 +481,64 @@ void board_redraw_paint(struct beam_plane *beam)
         if (p[2] >= 0x80) {
             j = p[0] * 2;
             w8 = p[1];
-            gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)board->terrain_tiles[p[2] & 0x3f], p[2] & 0x40);
+            gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)a72b2[p[2] & 0x3f], p[2] & 0x40);
         }
-    board->animated_icons = p;
-    surface->clip_top = 0xc8;
+    icon_record_list_ptr = p;
+    g94 = 0xc8;
     i = 0;
     w8 = i;
     for (; i < 0x12; i++)
         for (j = 0; j < 0x26; j++) {
-            if ((c = board->room[w8]) & 7) {
+            if ((c = board_records[w8]) & 7) {
                 c = (c & 7) - 1;
                 if (c < 6)
-                    gfx_copy_rect(j * 8 + 4, i * 8 + 0xc4, (const uint8_t *)board->solid_tiles[c], 0);
+                    gfx_copy_rect(j * 8 + 4, i * 8 + 0xc4, (const uint8_t *)a74a2[c], 0);
             } else if (c & 0x80) {
                 c = (c & 0x70) >> 4;
                 if (c != 0)
-                    gfx_copy_rect(j * 8 + 8, i * 8 + 0xc8, (const uint8_t *)board->climb_tiles[c - 1], 0);
+                    gfx_copy_rect(j * 8 + 8, i * 8 + 0xc8, (const uint8_t *)a6f2a[c - 1], 0);
             }
             w8++;
         }
-    surface->clip_top = 0x10;
+    g94 = 0x10;
     p = q + 1;
     for (i = 0; i < n; i++, p += 3)
         if (p[2] < 0x80) {
             j = p[0] * 2;
             w8 = p[1];
-            gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)board->terrain_tiles[p[2] & 0x3f], p[2] & 0x40);
+            gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)a72b2[p[2] & 0x3f], p[2] & 0x40);
         }
-    if (board->place_puzzle_marker != 0) {
-        if (board->layout.puzzle_marker[0] == board->room_index) {
-            board->exit_count = 1;
-            board->exit_x[0] = board->layout.puzzle_marker[1];
-            board->exit_x[0] <<= 1;
-            board->exit_y[0] = board->layout.puzzle_marker[2];
+    if (gb07a != 0) {
+        if (b4377[0] == board_record_index) {
+            g722 = 1;
+            xa[0] = b4377[1];
+            xa[0] <<= 1;
+            ya[0] = b4377[2];
         } else {
-            board->exit_count = 0;
+            g722 = 0;
         }
     }
-    for (i = 0; i < board->exit_count; i++)
-        gfx_blit_bitmap(board->exit_x[i], board->exit_y[i] + 0xb8, (const uint8_t *)board->exit_markers);
-    if (*board->room_objects != 0)
+    for (i = 0; i < g722; i++)
+        gfx_blit_bitmap(xa[i], ya[i] + 0xb8, (const uint8_t *)s79bf);
+    if (*record_table_root != 0)
         draw_queue_render_highlighted();
     gfx_wipe_rect(0, 0xc8, 0x140, 0x90, 0, 0x158);
-    surface->clip_bottom = 0x190;
+    g96 = 0x190;
     board_mark_record_cells();
     draw_queue_reset();
     for (i = 0; i < 6; i++)
-        if (board->room_index + 1 == board->layout.artifact_boards[i]) {
-            gfx_copy_rect((w8 = board->layout.artifact_x_half[i]) * 2, (j = board->layout.artifact_y[i]) + 0xb8, (const uint8_t *)board->artifact_pickup, 0);
+        if (board_record_index + 1 == b437a[i]) {
+            gfx_copy_rect((w8 = b4380[i]) * 2, (j = b4386[i]) + 0xb8, (const uint8_t *)s7400[0], 0);
             draw_queue_append((dos_char)(i + 1), w8, j, 8, 0x10);
         }
     /* PORT: historical `((unsigned char far *)board_records)[...]` -- board_records
      * is signed dos_char*; the explicit unsigned reinterpretation must be kept so
      * a byte with the high bit set compares/widens as 0..255, not -128..-1. */
-    if (((dos_uchar *)board->room)[0x3e7] == board->room_index + 1) {
-        gfx_copy_rect((w8 = ((dos_uchar *)board->room)[0x3e5]) * 2, (j = ((dos_uchar *)board->room)[0x3e6]) + 0xb8, (const uint8_t *)board->energy_pickup, 0);
+    if (((dos_uchar *)board_records)[0x3e7] == board_record_index + 1) {
+        gfx_copy_rect((w8 = ((dos_uchar *)board_records)[0x3e5]) * 2, (j = ((dos_uchar *)board_records)[0x3e6]) + 0xb8, (const uint8_t *)s735e[0], 0);
         draw_queue_append(7, w8, j, 8, 0x10);
     }
-    p = (dos_uchar *)(board->room_objects + *board->room_objects * 4 + 1);
+    p = (dos_uchar *)(record_table_root + *record_table_root * 4 + 1);
     n = *p;
     i = 0;
     p++;
@@ -559,43 +549,43 @@ void board_redraw_paint(struct beam_plane *beam)
             draw_queue_append((dos_char)(i + 8), j, w8, 4, 8);
         } else if (w4 == 0) {
             if (p[4] != 0)
-                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)board->switch_set, 0);
+                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)s9b6e[0], 0);
             else
-                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)board->switch_reset, 0);
+                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)s9ae0[0], 0);
             draw_queue_append((dos_char)(i + 8), j + 6, w8 + 3, 2, 6);
         } else if (w4 == 1) {
             if (p[4] != 0)
-                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)board->lever_reset, 0);
+                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)s9a5c[0], 0);
             else
-                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)board->lever_set, 0);
+                gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)s99da[0], 0);
             draw_queue_append((dos_char)(i + 8), j + 3, w8, 7, 7);
         } else {
-            gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)board->trigger, 0);
+            gfx_copy_rect(j * 2, w8 + 0xb8, (const uint8_t *)s9c50[0], 0);
             draw_queue_append((dos_char)(i + 8), j, w8, 8, 0x10);
         }
     }
-    n = *(board->scene_units = p);
+    n = *(g96e6 = p);
     i = 0;
     p++;
     for (; i < n; i++, p += 3) {
         j = p[0] * 2;
         w8 = p[1];
-        gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)board->icon_sheet_09, 0);
-        gfx_copy_rect(j + 4, w8 + 0xb8, (const uint8_t *)board->unit_frames[p[2]], 0);
+        gfx_copy_rect(j, w8 + 0xb8, (const uint8_t *)s6e88[0], 0);
+        gfx_copy_rect(j + 4, w8 + 0xb8, (const uint8_t *)a893c[p[2]], 0);
         draw_queue_append((dos_char)(p[2] + 0x20), p[0] + 1, w8 + 4, 6, 0xa);
     }
-    n = *(board->moving_units = p);
+    n = *(g96ea = p);
     i = 0;
     p++;
     for (; i < n; i++, p += 0xc) {
         f2986(p);
         w2 = p[0] / 4 + (p[1] / 8 - 1) * 0x26 - 1;
         for (w8 = 0; w8 < 6; w8++, w2++)
-            board->room[w2] = board->room[w2 + 0x26] = 7;
+            board_records[w2] = board_records[w2 + 0x26] = 7;
     }
-    if (*(board->animated_tiles = (dos_char *)p) != 0)
-        sprite_table_queue_draws(beam);
-    surface->clip_bottom = 0x9f;
+    if (*(g40d0 = (dos_char *)p) != 0)
+        sprite_table_queue_draws();
+    g96 = 0x9f;
 }
 
 
@@ -603,15 +593,15 @@ void board_redraw_paint(struct beam_plane *beam)
 /* F_31C4 -- scroll the board into view, redraw the frame, scroll it out.
    si is the row cursor in both loops; ui_gfx_blob is copied into rect_queue_write_ptr as a far
    pointer (les bx / mov es / mov bx). */
-void board_scroll_transition(struct game_session *game)
+void board_scroll_transition(void)
 {
     dos_int y;
 
-    if (game->player.animation_frame <= 8) {
-        game->surface.dirty_next = game->archive.record;
+    if (g072e <= 8) {
+        rect_queue_write_ptr = ui_gfx_blob;
         for (y = 0x10; y < 0x14; y++) {
             timer_deadline_arm(0x30);
-            game->player.animation_frame = y;
+            g072e = y;
             board_redraw_view();
             sprite_draw_cursor();
             rect_queue_flush();
@@ -619,45 +609,43 @@ void board_scroll_transition(struct game_session *game)
         }
         timer_wait_ticks(0x30);
     }
-    game->surface.queue_dirty = 0;
+    gbc = 0;
     sound_stop_reset();
-    puzzle_run(&game->puzzle);
-    board_redraw_paint(&game->beam);
+    puzzle_run();
+    board_redraw_paint();
     gfx_wipe_rect(8, 0xc8, 0x130, 0x90, 8, 0x10);
     board_actors_draw(0);
     sprite_draw_cursor();
     gfx_box(8, 0x10, 0x130, 0x90);
-    hud_panel_open(game->puzzle.pieces);
-    game->surface.queue_dirty = 1;
-    game->surface.dirty_next = game->archive.record;
-    if (game->player.animation_frame == 0x13) {
+    hud_panel_open();
+    gbc = 1;
+    rect_queue_write_ptr = ui_gfx_blob;
+    if (g072e == 0x13) {
         for (y = 0x13; y >= 0x10; y--) {
             timer_deadline_arm(0x30);
-            game->player.animation_frame = y;
+            g072e = y;
             board_redraw_view();
             sprite_draw_cursor();
             rect_queue_flush();
             timer_deadline_wait();
         }
-        game->player.animation_frame = 0;
+        g072e = 0;
         timer_wait_ticks(0x30);
     }
 }
 
 
 /* ---- F_329F (original code at 0x329F) ---- */
-void board_record_index_select(struct beam_plane *beam)
+void board_record_index_select(void)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct board_state *board = &game_active_session()->board;
-    game_scene_cut();
-    board->room = (dos_char *)&board->layout.rooms[board->room_index];
-    board_redraw_paint(beam);
-    surface->dirty_next = game_active_session()->archive.record;
+    gfx_tween_scene_reset();
+    board_records = (dos_char *)&g43b4[board_record_index];
+    board_redraw_paint();
+    rect_queue_write_ptr = ui_gfx_blob;
     gfx_wipe_rect(8, 0xc8, 0x130, 0x90, 8, 0x10);
-    game_active_session()->player.last_actor_contact = surface->queue_dirty = 0;
+    g40ce = gbc = 0;
     board_actors_draw(0);
-    surface->queue_dirty = 1;
+    gbc = 1;
 }
 
 
@@ -671,24 +659,22 @@ dos_int f32fa(dos_int a)
     dos_int j;
     dos_int x, y, n;
     dos_uchar *p;
-    p = (dos_uchar *)(game_active_session()->board.room_objects + a * 4 + 1);
+    p = (dos_uchar *)(record_table_root + a * 4 + 1);
     p[3] = (p[3] + 4) & 7;
     n = p[2] + 2;
     x = p[0];
     y = p[1];
     j = (x + 2) / 4 + ((y + 4) / 8 - 2) * 38 - 1;
     for (i = 0; i < n; i++, j++)
-        game_active_session()->board.room[j] ^= 16;
+        board_records[j] ^= 16;
     return 0;
 }
 
 
 /* ---- F_338A (original code at 0x338A) ---- */
 /* F_338A -- dispatch one scripted event stream and animate its unit. */
-void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
+void board_run_unit_script(dos_uchar *s)
 {
-    struct surface_state *surface = &game_active_session()->surface;
-    struct board_state *board = &game_active_session()->board;
     dos_int w, v, u, i, n, k;
     dos_uchar c;
     dos_uchar *r;
@@ -705,29 +691,29 @@ void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
             x <<= 1;
             y = s[3];
             gfx_wipe_rect(x, y + 0x148, 0x18, 8, x, y + 0xb8);
-            surface->clip_bottom = 0x167;
+            g96 = 0x167;
             if (s[4] ^= 1)
-                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)board->lever_reset, 0);
+                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)s9a5c[0], 0);
             else
-                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)board->lever_set, 0);
-            surface->clip_bottom = 0x9f;
+                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)s99da[0], 0);
+            g96 = 0x9f;
             gfx_wipe_rect(x, y + 0xb8, 0x18, 8, x, y);
         } else {
             x = s[2];
             x <<= 1;
             y = s[3];
             gfx_wipe_rect(x, y + 0x148, 0x18, 9, x, y + 0xb8);
-            surface->clip_bottom = 0x167;
+            g96 = 0x167;
             if (s[4] ^= 1)
-                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)board->switch_set, 0);
+                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)s9b6e[0], 0);
             else
-                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)board->switch_reset, 0);
-            surface->clip_bottom = 0x9f;
+                gfx_copy_rect(x, y + 0xb8, (const uint8_t *)s9ae0[0], 0);
+            g96 = 0x9f;
             gfx_wipe_rect(x, y + 0xb8, 0x18, 9, x, y);
         }
-        sound_cue_request(8);
+        stream_control_block_arm(8);
     } else if (s[1] == 2)
-        sound_cue_request(0x16);
+        stream_control_block_arm(0x16);
     s += i = 5;
     for (; i < n; i++, s++) {
         c = *s;
@@ -735,13 +721,13 @@ void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
             if (c & 0x10)
                 f32fa(c & 0xf);
             else if (c & 0x40)
-                sprite_record_adjust_draw(beam, c & 0xf);
+                sprite_record_adjust_draw(c & 0xf);
             else
                 f250c(c);
         } else if ((c & 0x30) == 0) {
             i++;
             s++;
-            r = board->layout.rooms[*s].bytes + (c & 0x7f) * 3 + 0x2ac;
+            r = g43b4[*s].bytes + (c & 0x7f) * 3 + 0x2ac;
             c = *r;
             *r &= 0xf0;
             *r ^= 0x20;
@@ -759,7 +745,7 @@ void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
         } else if (c & 0x10) {
             i++;
             s++;
-            r = (q = board->layout.rooms[*s].bytes) + (c & 0xf) * 4 + 0x2cb;
+            r = (q = g43b4[*s].bytes) + (c & 0xf) * 4 + 0x2cb;
             /* r[3] = -r[3], negated at WORD width without an extension: every
                C spelling (28 standalone forms, 8 in context, 2026-09-21,
                docs/history/probes/neg-ax-forms.C) folds a byte-lvalue negation
@@ -783,7 +769,7 @@ void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
             i++;
             s++;
             c = *s;
-            board->actors.table.entries[c].flag = 0;
+            actor_state_table[c].flag = 0;
         }
     }
 }
@@ -795,7 +781,6 @@ void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
    redraw the unit at its current cell. */
 void board_advance_unit_moves(dos_int a)
 {
-    struct board_state *board = &game_active_session()->board;
     dos_int n;
     dos_int i;
     dos_uchar *p;
@@ -804,11 +789,11 @@ void board_advance_unit_moves(dos_int a)
     dos_uchar cy;
     dos_int u, k;
 
-    game_active_session()->surface.clip_bottom = 0x190;
-    sound_cue_request(0xa);
+    g96 = 0x190;
+    stream_control_block_arm(0xa);
     a++;
-    n = *board->moving_units;
-    p = board->moving_units + 1;
+    n = *g96ea;
+    p = g96ea + 1;
     for (i = 0; i < n; i++, p += 0xc) {
         s = p[4];
         cx = p[0];
@@ -825,7 +810,7 @@ void board_advance_unit_moves(dos_int a)
                 p[4] = 0;
                 u = p[0] / 4 + (p[1] / 8 - 1) * 0x26 - 1;
                 for (k = 0; k < 6; k++, u++)
-                    board->room[u] = board->room[u + 0x26] = 0;
+                    board_records[u] = board_records[u + 0x26] = 0;
                 p[0] = p[2];
                 p[1] = p[3];
                 p[2] = cx;
@@ -838,54 +823,53 @@ void board_advance_unit_moves(dos_int a)
                 gfx_wipe_rect(cx * 2, cy + 0xb8, 0x38, 0x10, cx * 2, cy);
                 u = cx / 4 + (cy / 8 - 1) * 0x26 - 1;
                 for (k = 0; k < 6; k++, u++)
-                    board->room[u] = board->room[u + 0x26] = 7;
+                    board_records[u] = board_records[u + 0x26] = 7;
             } else {
                 f2986(p);
                 gfx_wipe_rect(cx * 2, cy + 0xb8, 0x38, 0x10, cx * 2, cy);
             }
         }
     }
-    game_active_session()->surface.clip_bottom = 0x9f;
+    g96 = 0x9f;
 }
 
 
 /* ---- F_3986 (original code at 0x3986) ---- */
 void board_record_complete(void)
 {
-    struct slot_state *slots = &game_active_session()->slots;
     dos_int si, di, w, h;
 
-    game_active_session()->board.recorded_room = game_active_session()->board.room_index;
-    game_active_session()->surface.clip_bottom = 0x190;
+    g73e = board_record_index;
+    g96 = 0x190;
     board_actors_draw(0xb8);
-    game_active_session()->surface.clip_bottom = 0x9f;
+    g96 = 0x9f;
 
-    if (game_active_session()->player.x < 8) {
+    if (cursor_x < 8) {
         si = 8;
         w = 0x28;
-    } else if (game_active_session()->player.x + 0x27 > 0x137) {
-        si = game_active_session()->player.x;
-        w = 0x138 - game_active_session()->player.x;
+    } else if (cursor_x + 0x27 > 0x137) {
+        si = cursor_x;
+        w = 0x138 - cursor_x;
     } else {
-        si = game_active_session()->player.x;
+        si = cursor_x;
         w = 0x28;
     }
 
-    if (game_active_session()->player.y < 0x10) {
+    if (cursor_y < 0x10) {
         di = 0x10;
         h = 0x28;
-    } else if (game_active_session()->player.y + 0x27 > 0x9f) {
-        di = game_active_session()->player.y;
-        h = 0xa0 - game_active_session()->player.y;
+    } else if (cursor_y + 0x27 > 0x9f) {
+        di = cursor_y;
+        h = 0xa0 - cursor_y;
     } else {
-        di = game_active_session()->player.y;
+        di = cursor_y;
         h = 0x28;
     }
 
     anim_step_loop(si, di + 0xb8, w, h, si, di);
 
-    slots->active[slots->selected].value++;
-    energy_set(slots->active[slots->selected].state = 4);
+    slot_table[current_slot].value++;
+    energy_set(slot_table[current_slot].state = 4);
     if (confirm_quit_dialog())
         game_abort(GAME_RETURN_MAP);
 }

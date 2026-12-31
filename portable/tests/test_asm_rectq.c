@@ -39,16 +39,16 @@ static void check(const char *test, int cond, const char *what)
  * (asm_rectq.h): byte0=x/2, byte1=y, byte2=w/2, byte3=h. */
 static void append_record(dos_int x, dos_int y, dos_int w, dos_int h)
 {
-    game_active_session()->surface.dirty_next[0] = (uint8_t)(x >> 1);
-    game_active_session()->surface.dirty_next[1] = (uint8_t)y;
-    game_active_session()->surface.dirty_next[2] = (uint8_t)(w >> 1);
-    game_active_session()->surface.dirty_next[3] = (uint8_t)h;
-    game_active_session()->surface.dirty_next += 4;
+    rect_queue_write_ptr[0] = (uint8_t)(x >> 1);
+    rect_queue_write_ptr[1] = (uint8_t)y;
+    rect_queue_write_ptr[2] = (uint8_t)(w >> 1);
+    rect_queue_write_ptr[3] = (uint8_t)h;
+    rect_queue_write_ptr += 4;
 }
 
 static void fill_fb_row(dos_int row, uint8_t value, dos_int n)
 {
-    memset(game_active_session()->surface.rows[row], value, (size_t)n);
+    memset(g3924[row], value, (size_t)n);
 }
 
 static void test_single_record(void)
@@ -56,28 +56,28 @@ static void test_single_record(void)
     const char *t = "single_record";
 
     resource_staging_init();
-    game_active_session()->surface.display = 5;
+    display_mode = 5;
     gfx_framebuffer_init();
 
     /* Historical pre-queueing reset (src/GAME.C/BOARD.C/LEVEL.C). */
-    game_active_session()->surface.dirty_next = game_active_session()->archive.record;
+    rect_queue_write_ptr = ui_gfx_blob;
 
     fill_fb_row(20, 0x77, 40);   /* h=3, so vga_box reads rows 20..22 */
     fill_fb_row(21, 0x77, 40);
     fill_fb_row(22, 0x77, 40);
-    memset(game_active_session()->surface.visible, 0, sizeof game_active_session()->surface.visible);
+    memset(gfx_vram, 0, sizeof gfx_vram);
 
-    uint32_t gen0 = game_active_session()->surface.generation;
+    uint32_t gen0 = gfx_vram_generation;
     append_record(10, 20, 6, 3); /* x/2=5,y=20,w/2=3,h=3 -> decodes to x=10,y=20,w=6,h=3 */
 
     rect_queue_flush();
 
-    check(t, game_active_session()->surface.generation == gen0 + 1, "gfx_vram_generation should advance by exactly one gfx_box call");
-    check(t, game_active_session()->surface.dirty_next == game_active_session()->archive.record, "write cursor must reset to ui_gfx_blob after drain");
+    check(t, gfx_vram_generation == gen0 + 1, "gfx_vram_generation should advance by exactly one gfx_box call");
+    check(t, rect_queue_write_ptr == ui_gfx_blob, "write cursor must reset to ui_gfx_blob after drain");
 
     for (int row = 0; row < 3; row++) {
         for (int col = 0; col < 6; col++) {
-            uint8_t v = game_active_session()->surface.visible[(20 + row) * GFX_VRAM_W + (10 + col)];
+            uint8_t v = gfx_vram[(20 + row) * GFX_VRAM_W + (10 + col)];
             if (v != 0x77) {
                 fail(t, "vram byte inside the presented rect should equal the source framebuffer byte");
                 return;
@@ -85,7 +85,7 @@ static void test_single_record(void)
         }
     }
     /* One column left of the rect must remain untouched (0). */
-    check(t, game_active_session()->surface.visible[20 * GFX_VRAM_W + 9] == 0, "vram byte outside the presented rect must stay untouched");
+    check(t, gfx_vram[20 * GFX_VRAM_W + 9] == 0, "vram byte outside the presented rect must stay untouched");
 
     resource_staging_shutdown();
     gfx_framebuffer_shutdown();
@@ -96,16 +96,16 @@ static void test_multiple_records_and_halving(void)
     const char *t = "multiple_records_and_halving";
 
     resource_staging_init();
-    game_active_session()->surface.display = 5;
+    display_mode = 5;
     gfx_framebuffer_init();
-    game_active_session()->surface.dirty_next = game_active_session()->archive.record;
+    rect_queue_write_ptr = ui_gfx_blob;
 
     fill_fb_row(50, 0xAA, 60);
     fill_fb_row(51, 0xAA, 60);
     fill_fb_row(70, 0xBB, 60);
-    memset(game_active_session()->surface.visible, 0, sizeof game_active_session()->surface.visible);
+    memset(gfx_vram, 0, sizeof gfx_vram);
 
-    uint32_t gen0 = game_active_session()->surface.generation;
+    uint32_t gen0 = gfx_vram_generation;
     /* Three queued rects, appended in order: the ASM drains oldest-first
      * (si walks forward from ui_gfx_blob), so gfx_box must be called with
      * these three rects in this same order -- verified indirectly below
@@ -116,20 +116,20 @@ static void test_multiple_records_and_halving(void)
 
     rect_queue_flush();
 
-    check(t, game_active_session()->surface.generation == gen0 + 3, "three queued records must produce three gfx_box calls");
-    check(t, game_active_session()->surface.dirty_next == game_active_session()->archive.record, "write cursor must reset to ui_gfx_blob after drain");
+    check(t, gfx_vram_generation == gen0 + 3, "three queued records must produce three gfx_box calls");
+    check(t, rect_queue_write_ptr == ui_gfx_blob, "write cursor must reset to ui_gfx_blob after drain");
 
     /* Record 1: (4,50,8,2) exact. */
-    check(t, game_active_session()->surface.visible[50 * GFX_VRAM_W + 4] == 0xAA && game_active_session()->surface.visible[51 * GFX_VRAM_W + 11] == 0xAA,
+    check(t, gfx_vram[50 * GFX_VRAM_W + 4] == 0xAA && gfx_vram[51 * GFX_VRAM_W + 11] == 0xAA,
           "record 1 rect corners should be presented");
 
     /* Record 2: x=11 was halved with truncation (11>>1==5) and doubled
      * back (5<<1==10), so the presented rect starts at x=10, not 11 --
      * the record format cannot represent odd x/w exactly. */
-    check(t, game_active_session()->surface.visible[70 * GFX_VRAM_W + 10] == 0xBB, "record 2 must decode x=11 down to x=10 (halved/doubled)");
+    check(t, gfx_vram[70 * GFX_VRAM_W + 10] == 0xBB, "record 2 must decode x=11 down to x=10 (halved/doubled)");
 
     /* Record 3: (20,51,10,1). */
-    check(t, game_active_session()->surface.visible[51 * GFX_VRAM_W + 20] == 0xAA && game_active_session()->surface.visible[51 * GFX_VRAM_W + 29] == 0xAA,
+    check(t, gfx_vram[51 * GFX_VRAM_W + 20] == 0xAA && gfx_vram[51 * GFX_VRAM_W + 29] == 0xAA,
           "record 3 rect span should be presented");
 
     resource_staging_shutdown();

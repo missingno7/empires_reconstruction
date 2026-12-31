@@ -21,6 +21,10 @@
 #define TIMER_PIT_DIVISOR   0x13B1
 #define TIMER_TICK_HZ       (TIMER_PIT_HZ / TIMER_PIT_DIVISOR)
 
+/* Historical DGROUP state (defined in portable/game/timer.c). */
+extern volatile dos_ulong timer_ticks;   /* DS:0B76 free-running tick counter */
+extern dos_ulong gc0d0;                  /* DS:C0D0 armed deadline */
+
 /* The INT 8 body.  Called once per tick by the platform timer thread (or by
  * tests).  Runs sound_tick_entry() under the historical gate. */
 void timer_service_tick(void);
@@ -29,8 +33,6 @@ void timer_service_tick(void);
  * timer_ticks without calling a wait helper).  Real-time mode: the plain
  * value.  Manual mode: also advances one tick so virtual time flows. */
 dos_ulong timer_poll(void);
-/* Poll for a recurring event with a known absolute tick. */
-dos_ulong timer_poll_until(dos_ulong target);
 
 /* src/TIMER.C helpers, semantics unchanged (n is a signed 16-bit int that is
  * sign-extended before the unsigned 32-bit add, exactly like `cwd`). */

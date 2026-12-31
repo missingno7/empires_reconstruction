@@ -1,9 +1,8 @@
 # portable/generated
 
 `game_data.[ch]` and `game_state.[ch]` are **generated**. Do not hand-edit
-them. The portable generator uses the historical symbol inventory and omits
-the objects listed in `run-owned.txt`. Those objects have named run fields.
-Regenerate with:
+them; edit `tools/portable/datagen.py` (or its historical-tree inputs) and
+regenerate:
 
 ```
 python tools/portable/datagen.py
@@ -56,11 +55,8 @@ historical-tree ground truth for DATA bytes; not committed, see
 `raw/exe-data/PALETTE_DAC6_0{1,4}1E.json` (gitignored historical-recovery
 cache) as a fallback.
 
-Verify the portable output after regenerating:
+Run the verification suite after regenerating:
 
 ```
-python tools/portable/datagen.py --check
+python -m unittest tools.portable.test_datagen -v
 ```
-
-`tools/portable/test_datagen.py` runs the same comparison and tests the full
-historical inventory as well.

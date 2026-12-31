@@ -12,29 +12,14 @@
 #include "game.h"
 
 /* F_?  -- point the menu list source at p, or reset to the blank default. */
-void menu_list_source_set(const struct menu_catalog *catalog)
+void menu_list_source_set(dos_char *p)
 {
-    static const struct menu_catalog empty = {0};
-    struct game_session *game = game_active_session();
-    struct menu_state *menu = &game->menu;
-    bool options = false;
-    for (unsigned i = 0; i < EMPIRES_SETTING_COUNT; ++i)
-        if (game->settings[i].step) options = true;
-    if (catalog && catalog->count == 3 && (options || game->debug.enabled)) {
-        memcpy(menu->port_records, catalog->records, 3 * sizeof menu->port_records[0]);
-        menu->port_catalog = (struct menu_catalog){3, menu->port_records};
-        if (options) game_options_menu(game, &menu->port_records[2]);
-        if (game->debug.enabled) {
-            menu->port_records[3] = game_debug_menu();
-            menu->port_catalog.count = 4;
-        }
-        catalog = &menu->port_catalog;
-    }
-    menu->catalog = catalog ? catalog : &empty;
-    if (catalog) {
+    if (p) {
+        gc0fe = (uint8_t *)p;
         menu_list_draw(-1);
         menu_list_enable();
     } else {
+        gc0fe = (uint8_t *)g0bb4;
         menu_list_disable();
     }
 }

@@ -22,6 +22,15 @@
 #define UI_GFX_SHADOW_A_OFFSET 0x10u
 #define UI_GFX_SHADOW_B_OFFSET 0x7D40u
 
+extern uint8_t *ui_gfx_blob;      /* DS:C5CA */
+extern uint8_t *ui_gfx_shadow_a;  /* DS:C5C6 */
+extern uint8_t *ui_gfx_shadow_b;  /* DS:C5BE */
+
+/* Historical globals the loader writes (declared here until game_state.h
+ * takes them over; the definitions live in portable/resource/archive.c). */
+extern dos_char gc0cb;            /* DS:C0CB -- last record's type byte */
+extern dos_char display_mode;     /* DS:BFCD -- 1..5; the port runs 4 */
+
 /* Point the loader at the directory holding AE000.DAT/AE001.DAT.  Files are
  * looked up by the historical names (drive prefix dropped); a case-insensitive
  * fallback is applied at open time. */
@@ -34,7 +43,6 @@ void resource_staging_shutdown(void);
 /* Open directory `dir` (0..2).  Returns 0 on success, -1 if the file cannot
  * be opened or its first dword does not equal the historical stamp. */
 int resource_archive_open(int dir);
-void resource_archives_close(void);
 
 /* src/RESOURCE.C resource_load_record: read record `packed`, apply the flag
  * dispatch (flags&2 -> lz, flags&1 -> rle, both -> lz then rle) and the type
@@ -56,18 +64,6 @@ void resource_load_record_into(dos_uint packed, uint8_t *q);
  * retried). */
 void resource_set_save_dir(const char *dir);
 int  resource_file_write_record(dos_uint index, const void *data);
-
-/* Original record payloads, with no archive header. Load returns a view
- * valid until the next storage call, or NULL for a missing record. Store
- * receives a borrowed view for the duration of the call and returns 0 on
- * success. Pass NULL to use the standard file overlays. Set before opening
- * the first archive. */
-typedef struct {
-    void *context;
-    const uint8_t *(*load)(void *context, dos_uint index, size_t *size);
-    int (*store)(void *context, dos_uint index, const uint8_t *bytes, size_t size);
-} resource_save_storage;
-void resource_set_save_storage(const resource_save_storage *storage);
 
 /* Raw access used by tests and tools: returns a pointer into the archive's
  * in-memory image for record `index` of directory `dir` and its length

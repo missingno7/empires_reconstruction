@@ -12,15 +12,16 @@
  * header declares it, so those files' local `extern dos_int
  * music_track_handle;` stays necessary until this object gets a home in
  * game_state.h/game_data.h (flagged in the port report). */
+dos_int music_track_handle = -1;
+
 void resource_record_cache_load(dos_int v)
 {
-    struct sound_state *sound = &game_active_session()->sound;
-    if (sound->track_record != v) {
-        if (sound->backend == 0)
-            resource_load_record_into((dos_uint)v, (uint8_t *)sound->track_buffer);
+    if (music_track_handle != v) {
+        if (snd_backend_mode == 0)
+            resource_load_record_into((dos_uint)v, (uint8_t *)gc5da);
         else
-            resource_load_record_into((dos_uint)(v + 1), (uint8_t *)sound->track_buffer);
-        sound->track_record = v;
+            resource_load_record_into((dos_uint)(v + 1), (uint8_t *)gc5da);
+        music_track_handle = v;
     }
 }
 
@@ -34,6 +35,6 @@ void resource_record_cache_reset(dos_int n)
 /* ---- F_D60C (original code at 0xD60C) ---- */
 void music_resume_if_valid(void)
 {
-    if (game_active_session()->sound.track_record >= 0)
+    if (music_track_handle >= 0)
         sound_voice_table_reload(0);
 }

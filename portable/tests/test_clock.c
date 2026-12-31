@@ -4,7 +4,6 @@
  * so this executable does not require EMPIRES_BUILD_APP or SDL3: clock.c
  * itself never includes <SDL3/SDL.h> (see its header comment).
  */
-#include "game_session.h"
 #include "timer.h"
 #include "sync.h"
 
@@ -13,13 +12,13 @@
 int main(void)
 {
     timer_service_set_manual(false);
-    game_active_session()->clock.ticks = 0;
+    timer_ticks = 0;
 
     timer_platform_start();
     sync_sleep_ns(500000000ull); /* ~500ms of real time */
     timer_platform_stop();
 
-    dos_ulong ticks = game_active_session()->clock.ticks;
+    dos_ulong ticks = timer_ticks;
     double expected = 0.5 * TIMER_TICK_HZ; /* TIMER_TICK_HZ = 1193182/0x13B1 ~= 236.6975 Hz */
     double measured_hz = (double)ticks / 0.5;
 

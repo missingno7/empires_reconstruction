@@ -1,8 +1,9 @@
 /* src/HUD.C: HUD panel, tabs, scrolling and the energy meter. */
 #include "game.h"
+#include "port_debug.h"
 
 /* ---- F_6FC3 (original code at 0x6FC3) ---- */
-dos_int hud_panel_clear(void) { game_active_session()->hud.prompt_kind = 0; return 0; }
+dos_int hud_panel_clear(void) { hud_prompt_kind = 0; return 0; }
 
 
 /* ---- F_6FCA (original code at 0x6FCA) ---- */
@@ -11,42 +12,40 @@ dos_int hud_panel_clear(void) { game_active_session()->hud.prompt_kind = 0; retu
    that pointer, F_684A's `char far * far *` OUT parameter. */
 void hud_icons_load()
 {
-    resource_load_record_alloc(0x3f, (uint8_t **)&game_active_session()->hud.icons);
+    resource_load_record_alloc(0x3f, (uint8_t **)&gc0ee);
 }
 
 
 /* ---- F_6FDA (original code at 0x6FDA) ---- */
 /* F_6FDA -- open the panel: blit its backdrop, draw the five widgets, frame
    it.  gc0ee is a far pointer whose first word is its own length. */
-void hud_panel_open(dos_int pieces)
+void hud_panel_open(void)
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    hud->panel_visible = 0;
-    hud->prompt_kind = 1;
-    hud->prompt_background = 1;
-    gfx_blit_bitmap(6, 0xa2, (const uint8_t *)(hud->icons + *(dos_int *) hud->icons + 2));
-    hud_draw_meter(pieces);
+    gc0fa = 0;
+    hud_prompt_kind = 1;
+    gc0fc = 1;
+    gfx_blit_bitmap(6, 0xa2, (const uint8_t *)(gc0ee + *(dos_int *) gc0ee + 2));
+    hud_draw_meter();
     hud_tab_draw();
     energy_draw();
     f7417();
     hud_panel_node_marker_draw();
     gfx_box(6, 0xa2, 0x134, 0x24);
     hud_frame_draw();
-    hud->panel_visible = 1;
+    gc0fa = 1;
 }
 
 
 /* ---- F_703E (original code at 0x703E) ---- */
 void ui_overlay_show(void)
 {
-    struct hud_state *hud = &game_active_session()->hud;
     dos_int c;
 
-    hud->overlay_depth++;
+    gb85++;
     c = cur_color_index_get();
-    switch (hud->prompt_kind) {
+    switch (hud_prompt_kind) {
     case 1:
-        gfx_color_select(hud->prompt_background);
+        gfx_color_select(gc0fc);
         gfx_clear_rect(14, 184, 102, 12);
         gfx_box(14, 184, 102, 12);
         break;
@@ -62,7 +61,7 @@ void ui_overlay_show(void)
     case 5:
         gfx_color_select(0);
         rect_border_draw(6, 162, 308, 36);
-        gfx_color_select(hud->prompt_background);
+        gfx_color_select(gc0fc);
         gfx_clear_rect(8, 163, 304, 34);
         gfx_box(6, 162, 308, 36);
         break;
@@ -83,24 +82,23 @@ void ui_overlay_show(void)
 
 void ui_overlay_hide(void)
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    if (--hud->overlay_depth < 0)
-        hud->overlay_depth = 0;
-    else if (hud->overlay_depth)
+    if (--gb85 < 0)
+        gb85 = 0;
+    else if (gb85)
         return;
-    switch (hud->prompt_kind) {
+    switch (hud_prompt_kind) {
     case 1:
-        gfx_blit_bitmap(14, 0xb8, (const uint8_t *)(hud->icons + ((dos_uint *)hud->icons)[2] + 2));
+        gfx_blit_bitmap(14, 0xb8, (const uint8_t *)(gc0ee + ((dos_uint *)gc0ee)[2] + 2));
         gfx_box(14, 0xb8, 0x66, 12);
         break;
     case 2:
         hud_prompt_continue_draw();
         break;
     case 3:
-        hud_prompt_select_draw(hud->menu_prompt);
+        hud_prompt_select_draw(gc0f6);
         break;
     case 5:
-        hud_prompt_message_draw(hud->message, hud->message_has_response);
+        hud_prompt_message_draw(gc0f2, gc0ec);
         break;
     }
 }
@@ -113,24 +111,23 @@ void ui_overlay_hide(void)
 
 void ui_overlay_reset()
 {
-    game_active_session()->hud.overlay_depth = 0;
+    gb85 = 0;
 }
 
 
 /* ---- F_7202 (original code at 0x7202) ---- */
-void hud_draw_meter(dos_int pieces)
+void hud_draw_meter()
 {
-    struct hud_state *hud = &game_active_session()->hud;
     dos_int i, x;
     dos_int n;
 
     x = 16;
-    n = pieces / 2;
+    n = puzzle_piece_count() / 2;
     for (i = 0; i < n; i++) {
-        gfx_blit_bitmap(x, 0xb0, (const uint8_t *)(hud->icons + ((dos_uint *)hud->icons)[1] + 2));
+        gfx_blit_bitmap(x, 0xb0, (const uint8_t *)(gc0ee + ((dos_uint *)gc0ee)[1] + 2));
         x += 18;
     }
-    if (hud->panel_visible)
+    if (gc0fa)
         gfx_box(16, 0xb0, 0x6a, 4);
 }
 
@@ -140,8 +137,8 @@ void hud_draw_meter(dos_int pieces)
 
 void hud_scroll_reset(void)
 {
-    game_active_session()->hud.tab = 0;
-    game_active_session()->hud.scroll_value = 4;
+    g0b7e = 0;
+    gb80 = 4;
 }
 
 
@@ -151,39 +148,28 @@ void hud_scroll_reset(void)
 
 dos_int hud_tab_get(void)
 {
-    return game_active_session()->hud.tab;
+    return gb7e;
 }
 
 
 /* ---- F_727D (original code at 0x727D) ---- */
 dos_int hud_tab_next(void)
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    if (++hud->tab >= 3)
-        hud->tab = 0;
+    if (++gb7e >= 3)
+        gb7e = 0;
     hud_tab_draw();
-    return hud->tab;
+    return gb7e;
 }
 
 
 /* ---- F_7298 (original code at 0x7298) ---- */
-enum { tool_x = 0x98, tool_y = 0xa6, tool_w = 0x2c, tool_h = 0x1c };
-
-void game_ui_chamber(void)
-{
-    game_ui_begin(EMPIRES_CHAMBER);
-    game_ui_menu_bar();
-    game_ui_target(EMPIRES_HUD_TOOL, 0, tool_x, tool_y, tool_w, tool_h);
-}
-
 void hud_tab_draw()
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    gfx_blit_bitmap(tool_x, tool_y, (const uint8_t *)(hud->icons + ((dos_uint *)(hud->icons + 6))[hud->tab] + 2));
-    if (hud->tab == 2)
-        gfx_blit_bitmap(0xa6, 0xae, (const uint8_t *)(hud->icons + ((dos_uint *)(hud->icons + 12))[hud->scroll_value] + 2));
-    if (hud->panel_visible)
-        gfx_box(tool_x, tool_y, tool_w, tool_h);
+    gfx_blit_bitmap(0x98, 0xa6, (const uint8_t *)(gc0ee + ((dos_uint *)(gc0ee + 6))[gb7e] + 2));
+    if (gb7e == 2)
+        gfx_blit_bitmap(0xa6, 0xae, (const uint8_t *)(gc0ee + ((dos_uint *)(gc0ee + 12))[gb80] + 2));
+    if (gc0fa)
+        gfx_box(0x98, 0xa6, 0x2c, 0x1c);
 }
 
 
@@ -197,22 +183,21 @@ void hud_tab_draw()
 
 dos_int hud_scroll_move(dos_int n)
 {
-    struct hud_state *hud = &game_active_session()->hud;
-    if ((hud->scroll_value += n) < 0) {
-        hud->scroll_value = 0;
+    if ((gb80 += n) < 0) {
+        gb80 = 0;
         return -1;
     } else {
-        if (hud->scroll_value > 4)
-            hud->scroll_value = 4;
+        if (gb80 > 4)
+            gb80 = 4;
     }
     hud_tab_draw();
-    return hud->scroll_value;
+    return gb80;
 }
 
 
 /* ---- F_7343 (original code at 0x7343) ---- */
 /* Callers pass a promoted int; the stored byte is the low half. */
-void energy_set(dos_int value) { game_active_session()->hud.energy = value; }
+void energy_set(dos_int value) { energy_meter = value; }
 
 
 /* ---- F_734E (original code at 0x734E) ---- */
@@ -225,16 +210,15 @@ void energy_set(dos_int value) { game_active_session()->hud.energy = value; }
 
 dos_int energy_adjust(dos_int n)
 {
-    if (game_active_session()->debug.unlimited_energy && n < 0) n = 0;
-    struct hud_state *hud = &game_active_session()->hud;
+    n = port_debug_energy_delta(n);
     if (n != 0) {
-        if (hud->energy == 2 && n < 0)
+        if (energy_meter == 2 && n < 0)
             tutorial_hint_dialog_show(4);
-        if ((hud->energy += n) > 4)
-            hud->energy = 4;
+        if ((energy_meter += n) > 4)
+            energy_meter = 4;
         energy_draw();
     }
-    return hud->energy;
+    return energy_meter;
 }
 
 
@@ -244,8 +228,8 @@ void energy_draw()
     dos_int x, c;
 
     c = cur_color_index_get();
-    x = game_active_session()->hud.energy << 4;
-    if (game_active_session()->surface.display == 2)
+    x = energy_meter << 4;
+    if (display_mode == 2)
         gfx_color_select(3);
     else
         gfx_color_select(2);
@@ -254,7 +238,7 @@ void energy_draw()
     gfx_color_select(8);
     if (x < 64)
         gfx_clear_rect(x + 0xf4, 0xa4, 64 - x, 10);
-    if (game_active_session()->hud.panel_visible)
+    if (gc0fa)
         gfx_box(0xf4, 0xa4, 64, 10);
     gfx_color_select(c);
 }
@@ -263,13 +247,13 @@ void energy_draw()
 /* ---- F_7417 (original code at 0x7417) ---- */
 struct R7417 { dos_char pad[22]; dos_uint offsets[1]; };
 
-void f7417(void) { gfx_blit_bitmap(244,175,(const uint8_t *)((dos_char *)game_active_session()->hud.icons + ((struct R7417 *)game_active_session()->hud.icons)->offsets[tick_div8()] + 2)); }
+void f7417(void) { gfx_blit_bitmap(244,175,(const uint8_t *)((dos_char *)gc0ee + ((struct R7417 *)gc0ee)->offsets[tick_div8()] + 2)); }
 
 
 /* ---- F_7443 (original code at 0x7443) ---- */
 struct R7443 { dos_char pad[32]; dos_uint offsets[1]; };
 
-void hud_panel_node_marker_draw(void) { dos_int i; i=campaign_node_index(); gfx_blit_bitmap(244+i*16,186,(const uint8_t *)((dos_char *)game_active_session()->hud.icons + ((struct R7443 *)game_active_session()->hud.icons)->offsets[i] + 2)); }
+void hud_panel_node_marker_draw(void) { dos_int i; i=campaign_node_index(); gfx_blit_bitmap(244+i*16,186,(const uint8_t *)((dos_char *)gc0ee + ((struct R7443 *)gc0ee)->offsets[i] + 2)); }
 
 
 /* ---- F_747B (original code at 0x747B) ---- */

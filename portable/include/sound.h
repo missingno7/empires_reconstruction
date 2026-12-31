@@ -84,15 +84,6 @@ void opl_register_write(dos_int reg, dos_int val);
  * src/LEVEL.C, src/PUZZLE.C, src/ROUNDEND.C; also asm/SPRITES.ASM
  * (ASM-to-ASM, the bytecode interpreter). */
 void stream_control_block_arm(dos_int n);
-/* The driver applies the cue priority and completes the active stream. */
-void sound_cue_request(int16_t cue);
-bool sound_cue_pending(void);
-void sound_wait_for_cue(void);
-void sound_intro_stream_reset(void);
-void sound_intro_stream_prime(void);
-/* Publish requests in order, at the same point the driver applies priority. */
-typedef void (*sound_cue_sink)(void *context, int16_t cue);
-void sound_set_cue_sink(sound_cue_sink sink, void *context);
 
 /* F_CB48 -- clear the "stream armed" flag and invalidate the cached stream
  * index.  Callers: src/BOARD.C, src/GAME.C, src/INTRO.C, src/LEVEL.C,
@@ -204,6 +195,8 @@ const struct sound_event *sound_event_log_get(size_t index);
  * ticking with nothing loaded is inert (no crash, no spin) instead of
  * undefined -- see portable/tests/test_sound.c's
  * "unarmed_tick_returns_promptly" test. */
+extern uint8_t *sound_resource_block;
+extern uint8_t *sound_voice_block;
 void sound_set_resource_blocks(uint8_t *resource, uint8_t *staging);
 
 /* ---------------------------------------------------------------------

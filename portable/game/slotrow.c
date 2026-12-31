@@ -21,9 +21,9 @@ dos_int slot_row_draw(struct c470_record *p, dos_int y, dos_int a)
         /* PORT: historical call passed the record pointer itself
          * (`text_draw_wrapped(43,y,p)`) where text[] is the struct's first
          * member at offset 0 -- passing p->text is the same address. */
-        game_text_draw(GAME_TEXT_SLOT_NAME, 43, y, p->text);
+        text_draw_wrapped(43, y, p->text);
         s = (p->flags & 16) ? g1650 : g1659;
-        game_text_draw(GAME_TEXT_SLOT_STATUS, 0x92, y, s);
+        text_draw_wrapped(0x92, y, s);
         if (!a) {
             /* p->value is dos_int (struct c470_record +09); the historical
              * cast to (long) sign-extends it, and cc_ultoa's parameter is
@@ -32,7 +32,7 @@ dos_int slot_row_draw(struct c470_record *p, dos_int y, dos_int a)
              * exactly as the K&R call (no ultoa prototype in scope) did. */
             ultoa((dos_ulong)(dos_long)p->value, numbuf, 10);
             w = text_line_width(numbuf);
-            game_text_draw(GAME_TEXT_SLOT_VALUE, 0x102 - w, y, numbuf);
+            text_draw_wrapped(0x102 - w, y, numbuf);
         } else {
             /* PORT: sprite_pool_draw_masked's `dst` (src/SPRPOOLD.C, not
              * yet ported) is a historical `char near *` that the callee's

@@ -6,5 +6,5 @@
 
 dos_int menu_list_active(void)
 {
-    return game_active_session()->menu.enabled;
+    return menu_list_enabled;
 }

@@ -33,7 +33,7 @@ static void check(const char *test, int cond, const char *what)
 static void reset_grid(void)
 {
     memset(g_grid, 0, sizeof g_grid);
-    game_active_session()->board.room = g_grid;
+    board_records = g_grid;
 }
 
 /* Independently reproduces the ASM's own offset formula (not by calling

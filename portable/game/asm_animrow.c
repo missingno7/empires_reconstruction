@@ -38,8 +38,8 @@ void anim_step_row_copy(dos_int src_off, dos_int src_row_idx, dos_int width,
                          dos_int rows, dos_int dst_off, dos_int dst_row_idx,
                          dos_int step_index, dos_int row_stride)
 {
-    uint8_t *dst = game_active_session()->surface.rows[(dos_uint)dst_row_idx] + dst_off; /* les di,g3924[f*4]; add di,e */
-    uint8_t *src = game_active_session()->surface.rows[(dos_uint)src_row_idx] + src_off; /* lds si,g3924[b*4]; add si,a */
+    uint8_t *dst = g3924[(dos_uint)dst_row_idx] + dst_off; /* les di,g3924[f*4]; add di,e */
+    uint8_t *src = g3924[(dos_uint)src_row_idx] + src_off; /* lds si,g3924[b*4]; add si,a */
     dos_int row_skip = dos_sub16(row_stride, width);       /* ax=stride; ax-=q -> [bp-2] */
     dos_uchar seg = animrow_xlat_seed((dos_uchar)step_index); /* ax=i; xlat DS:12B0h */
     dos_uint row_count = (dos_uint)rows;                   /* cx = d */

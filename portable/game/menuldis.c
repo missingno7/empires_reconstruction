@@ -6,5 +6,5 @@
 
 void menu_list_disable(void)
 {
-    game_active_session()->menu.enabled = 0;
+    menu_list_enabled = 0;
 }

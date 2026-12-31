@@ -22,8 +22,8 @@
  * module's port report: DRAWQ.ASM's `les di,ds:[0bfc0h]` resolves to
  * `record_table_root` (DS:BFC0, generated `dos_char *record_table_root`),
  * which src/BOARD.C sets to `board_records + 0x2ca` -- never to
- * `&g2f30[0]`.  No consumer of g2f30 was found anywhere in the assembly sources or
- * the C sources during this port (grep-confirmed); it is written every board
+ * `&g2f30[0]`.  No consumer of g2f30 was found anywhere in asm/*.ASM or
+ * src/*.C during this port (grep-confirmed); it is written every board
  * redraw (src/BOARD.C's `draw_queue_reset()` + repeated
  * `draw_queue_append()` calls, plus asm/SPRDRAW.ASM's ASM-to-ASM call from
  * `_sprite_table_queue_draws`) but, on the evidence available to this

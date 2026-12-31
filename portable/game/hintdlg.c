@@ -6,17 +6,15 @@
    look up its string and hand it on.  27-byte records at slot_table. */
 void tutorial_hint_dialog_show(dos_int n)
 {
-    struct slot_state *slots = &game_active_session()->slots;
     dos_uchar *p;
 
-    if (slots->active[slots->selected].option == 0)
+    if (slot_table[current_slot].option == 0)
         return;
-    if (slots->active[slots->selected].pending & (1 << n)) {
-        slots->active[slots->selected].pending ^= (1 << n);
+    if (slot_table[current_slot].pending & (1 << n)) {
+        slot_table[current_slot].pending ^= (1 << n);
         resource_load_record_alloc(0x101d, &p);
-        struct dialog hint = g2356;
-        hint.text = (dos_char *)(p + dos_rd16(p + 2 * n) + 2);
-        dialog_run(&hint);
-        game_free(p);
+        g2356.text = (dos_char *)(p + ((dos_int *)p)[n] + 2);
+        dialog_run(&g2356);
+        free(p);
     }
 }

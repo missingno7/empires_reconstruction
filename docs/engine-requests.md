@@ -11,3 +11,15 @@
 ## MSVC build warning and touch header include order (resolved)
 
 The pinned engine handles UTF-8 filesystem paths through the C++20 constructor and avoids the Windows `far` macro in the touch stick renderer. The original patch against `1c9f4b4` remains in `docs/patches/definitive-engine-msvc.patch`.
+
+## Android game window insets (resolved)
+
+The shared activity kept the status bar's padding after import on Android 8.1. Engine revision `8b8cc38` fixes the activity. The Ancient Empires APK uses that activity and has no separate fullscreen shim.
+
+## Desktop folder selection
+
+`portable/client/startup.cpp` uses SDL's folder picker and pumps SDL events until its callback completes. Candidate order and DAT admission belong to the game. A second game that needs the same desktop picker can share the callback and cancellation handling through the engine.
+
+## Test pack image budget
+
+The shared test exporter can generate a 4× pack that the loader rejects if the catalog exceeds the decoded image budget. Empires now stores one image per bitmap and carries opaque or transparent coverage at each use. A budget diagnostic during export would help clients with larger catalogs.

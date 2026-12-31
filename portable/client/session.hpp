@@ -9,6 +9,7 @@
 #include <memory>
 
 namespace empires {
+class Packs;
 class Session {
     using Handle = std::unique_ptr<empires_session, decltype(&empires_session_destroy)>;
     Handle run_;
@@ -19,10 +20,12 @@ class Session {
     std::vector<std::uint32_t> sampled_;
     std::uint64_t serial_{};
     std::uint64_t native_serial_{};
+    const Packs* packs_{};
     void publish(const empires_frame& frame);
 public:
     Audio audio;
     explicit Session(const empires_session_config& config);
+    void use_packs(const Packs& packs);
     using Publication = std::function<void(const empires_frame&)>;
     const empires_frame& advance(std::uint32_t tick, std::span<const empires_action> actions = {},
                                  const Publication& inspect = {});

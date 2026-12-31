@@ -15,6 +15,8 @@
 #include "game_session.h"
 #include "game_alloc.h"
 #include "game_wait.h"
+#include "art_raster.h"
+#include "game_data.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -424,4 +426,99 @@ void resource_load_record_into(dos_uint packed, uint8_t *q)
 {
     dos_int n = resource_load_record(packed);
     memcpy(q, game_active_session()->archive.decoded, dos_u16(n));
+}
+
+static void catalog_bitmap(const uint8_t *bitmap, size_t size, uint16_t record, uint16_t part,
+                           empires_art_sink sink, void *context)
+{
+    if (size < 0x22u || !bitmap[0x20] || !bitmap[0x21]) return;
+    const unsigned w = 2u * bitmap[0x20], h = bitmap[0x21];
+    if (size < 0x22u + (size_t)w * h / 2) return;
+    uint8_t indices[64000], mask[64000];
+    if ((size_t)w * h > sizeof indices) return;
+    for (unsigned i = 0; i < w * h; ++i) {
+        const uint8_t pair = bitmap[0x22u + i / 2];
+        const unsigned nibble = (i & 1u) ? pair & 15u : pair >> 4;
+        indices[i] = bitmap[0x10 + nibble];
+        mask[i] = nibble == 0;
+    }
+    const struct empires_art_item item = {EMPIRES_ART_BITMAP, art_bitmap_key(bitmap), record, part,
+        (uint16_t)w, (uint16_t)h, indices, mask, g11e};
+    sink(context, &item);
+}
+
+static void catalog_font(const uint8_t *data, size_t size, uint16_t font,
+                         empires_art_sink sink, void *context)
+{
+    if (size < 3) return;
+    const unsigned count = data[1] + 1u, h = data[2], base = 3 + 3 * count;
+    if (base > size || !h) return;
+    for (unsigned glyph = 0; glyph < count; ++glyph) {
+        const unsigned w = data[3 + glyph], stride = (w + 7u) / 8;
+        const unsigned offset = base + data[3 + count + glyph] + (data[3 + 2 * count + glyph] << 8);
+        if (!w || w > 32 || h > 32 || offset + h * stride > size) continue;
+        uint8_t indices[32 * 32], mask[32 * 32];
+        for (unsigned v = 0; v < h; ++v)
+            for (unsigned u = 0; u < w; ++u) {
+                indices[v * w + u] = 15;
+                mask[v * w + u] = (data[offset + v * stride + u / 8] & (0x80 >> (u % 8))) == 0;
+            }
+        const struct empires_art_item item = {EMPIRES_ART_GLYPH, art_glyph_key(font, glyph),
+            font, (uint16_t)glyph, (uint16_t)w, (uint16_t)h, indices, mask, g11e};
+        sink(context, &item);
+    }
+}
+
+static void catalog_sheet(const uint8_t *data, size_t size, uint16_t record, bool indexed,
+                          empires_art_sink sink, void *context)
+{
+    if (size < 2) return;
+    const size_t table = indexed ? dos_rd16(data) : 0;
+    if (table > size || (table & 1)) return;
+    uint16_t part = 0;
+    for (size_t at = 0; at + 2 <= size && (!indexed || at < table); ++part) {
+        const size_t start = indexed ? dos_rd16(data + at) : at;
+        if (start + 36 > size || data[start] != 0x47) {
+            if (!indexed) break;
+        } else {
+            const size_t length = 36u + (size_t)data[start + 34] * data[start + 35];
+            if (start + length > size) break;
+            catalog_bitmap(data + start + 2, length - 2, record, part, sink, context);
+            if (!indexed) { at += length; continue; }
+        }
+        at += 2;
+    }
+}
+
+bool empires_classic_art(const char *directory, empires_art_sink sink, void *context)
+{
+    struct game_session *game = calloc(1, sizeof(*game));
+    if (!game) return false;
+    game_session_init(game);
+    game_saves_use_memory(game);
+    struct game_session *previous = game_bind_session(game);
+    resource_set_asset_dir(directory);
+    game->surface.display = 5;
+    resource_staging_init();
+    const bool ready = resource_archive_open(0) == 0 && resource_archive_open(1) == 0;
+    if (ready) for (unsigned dir = 0; dir < 2; ++dir)
+        for (unsigned i = 0; i < resource_record_count((int)dir); ++i) {
+            uint32_t length;
+            const uint8_t *raw = resource_record_raw((int)dir, i, &length);
+            const uint16_t record = (uint16_t)((dir << 12) | i);
+            /* The first twenty chamber records share the sheet type byte
+               but hold room grids and scripts. */
+            if (length < 2 || (dir && i <= 20)) continue;
+            if (raw[0] != 0x47 && raw[0] != 0x46 && raw[0] != 0 && raw[0] != 1) continue;
+            const size_t size = dos_u16(load_record(record));
+            const uint8_t *data = game->archive.decoded;
+            if (raw[0] == 0x47) catalog_bitmap(data, size, record, 0, sink, context);
+            else if (raw[0] == 0x46 && dir == 0 && i < 2) catalog_font(data, size, (uint16_t)i, sink, context);
+            else if (raw[0] == 0 || raw[0] == 1) catalog_sheet(data, size, record, raw[0] == 1, sink, context);
+        }
+    resource_staging_shutdown();
+    resource_archives_close();
+    game_bind_session(previous);
+    free(game);
+    return ready;
 }

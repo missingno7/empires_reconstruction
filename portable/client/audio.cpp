@@ -7,6 +7,10 @@
 namespace empires {
 void Audio::Source::apply(const Write& write)
 {
+    if (write.stream) {
+        (write.stream == 2 ? song : cue) = {write.sample, 0, write.binding};
+        return;
+    }
     const auto [kind, a, b, from_effect] = write.data;
     switch (kind) {
     case EMPIRES_OPL_WRITE:
@@ -25,6 +29,16 @@ void Audio::Source::apply(const Write& write)
     }
 }
 
+float Audio::Source::Replacement::next()
+{
+    if (!sound) return 0;
+    const auto index = offset / pcm_rate;
+    if (index >= sound->pcm.size()) return 0;
+    if (!offset) def::PackUsage::record(binding, def::PackUse::played);
+    offset += sound->rate;
+    return float(sound->pcm[index]) / 32768.0f;
+}
+
 void Audio::Source::render(def::SoundBlock block)
 {
     stereo.resize(block.frames * 2);
@@ -40,10 +54,18 @@ void Audio::Source::render(def::SoundBlock block)
         }
         // The classic mixer takes the left sample and quantizes once after mixing.
         const float opl_sample = float(stereo[2 * i]) / 32768.0f;
-        const float mixed = opl_sample * 0.25f * music_gain + speaker * speaker_gain;
+        const float classic_music = song.sound ? 0 : opl_sample * 0.25f * music_gain;
+        const float classic_speaker = (effects ? cue.sound : song.sound) ? 0 : speaker * speaker_gain;
+        const float mixed = classic_music + classic_speaker + cue.next() * effects_gain + song.next() * music_gain;
         const auto pcm = static_cast<std::int16_t>(std::clamp(mixed, -1.0f, 1.0f) * 32767.0f);
         block.music[i] += float(pcm) / 32768.0f;
     }
+}
+
+void Audio::replace(std::uint32_t tick, bool music, const def::PackItem* sample)
+{
+    pending_.push_back({(std::uint64_t(tick) + 3) * tick_cycles, {},
+        sample ? &sample->sound : nullptr, music ? 2 : 1, sample ? sample->binding : 0});
 }
 
 void Audio::submit(const empires_event& event)

@@ -9,6 +9,19 @@
     "terms": "Project and original game attribution are documented in README.md. Original game data is supplied by the player.",
     "notice": "README.md"
   },
+  "desktop": {
+    "target": "empires_definitive",
+    "folder": "Ancient Empires",
+    "archive": "ancient-empires",
+    "exe": "empires_definitive.exe",
+    "sha256": true,
+    "binaries": {
+      "empires_definitive.exe": "portable/client/empires_definitive.exe",
+      "libdefinitive_nuked_opl3.dll": "portable/client/libdefinitive_nuked_opl3.dll"
+    },
+    "staged_files": {"README.md": "README.md"},
+    "smoke": ["--assets", "{data}", "--windowed", "--frames", "45"]
+  },
   "android": {
     "debug_only": true,
     "immersive": true,

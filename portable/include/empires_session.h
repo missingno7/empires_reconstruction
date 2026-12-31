@@ -6,6 +6,10 @@
 #include "game_wait.h"
 
 struct empires_session;
+struct empires_pixel_source {
+    uint32_t asset;
+    uint16_t x, y;
+};
 
 enum empires_action_kind {
     EMPIRES_UP, EMPIRES_DOWN, EMPIRES_LEFT, EMPIRES_RIGHT,
@@ -114,6 +118,9 @@ struct empires_frame {
     const struct empires_target *targets;
     size_t target_count;
     const struct empires_scene *scene;
+    const struct empires_pixel_source *art; /* Optional 320 by 200 raster bindings. */
+    int16_t active_cue, active_music; /* -1 when the driver has no stream. */
+    uint32_t cue_instance, music_instance;
 };
 
 #ifdef __cplusplus
@@ -132,6 +139,23 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
 bool empires_session_save(const struct empires_session *session, unsigned record,
                          void *bytes, size_t size);
 void empires_session_destroy(struct empires_session *session);
+/* Opt in before advancing. Classic output is independent of these bindings. */
+bool empires_session_enable_art(struct empires_session *session);
+
+enum empires_art_kind { EMPIRES_ART_BITMAP, EMPIRES_ART_GLYPH };
+struct empires_art_item {
+    enum empires_art_kind kind;
+    uint32_t asset;
+    uint16_t record, part, width, height;
+    const uint8_t *indices, *mask, *palette;
+};
+typedef void (*empires_art_sink)(void *context, const struct empires_art_item *item);
+/* Enumerate the decoded art of a verified original installation. */
+bool empires_classic_art(const char *directory, empires_art_sink sink, void *context);
+typedef void (*empires_audio_sink)(void *context, const struct empires_event *event);
+/* Render one pass through the original sequencer. Returns elapsed PIT ticks. */
+uint32_t empires_classic_sound(const char *directory, enum empires_audio_backend backend,
+                               bool music, unsigned item, empires_audio_sink sink, void *context);
 #ifdef __cplusplus
 }
 #endif

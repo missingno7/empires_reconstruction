@@ -137,7 +137,7 @@ python portable/tests/dos_route/compare_sessions.py `
 
 ## Definitive Engine client
 
-`portable/client` builds `empires_definitive` by default. Use `-DDEF_ENGINE=PATH` with a local checkout at `80a1ab61580cfb6b0a69a80738216b5f578c14f7`. The fallback uses the pinned codeload archive. Point `--assets` at the local DAT directory. The MinGW DOS observer is a separate target.
+`portable/client` builds `empires_definitive` by default. Use `-DDEF_ENGINE=PATH` with a local checkout at `85dc1cb8172197f7a5b942daeb25826d3adde54b`. The fallback uses the pinned codeload archive. Point `--assets` at the local DAT directory. The MinGW DOS observer is a separate target.
 
 - The client includes `empires_session.h` for game access. The engine converts elapsed time to absolute PIT ticks. The session runs through its next handoffs, returns indexed pixels and RGB6, and publishes waits, text and cue events. The client presents the classic 320 × 200 picture with nearest filtering.
 - F10, gamepad Start and touch Settings on the title open the engine menu. Android Back opens it at the title and sends Esc during play. The game's F3 menu controls original gameplay options. The overlay holds volume, fullscreen, integer scaling, touch and Smooth motion. The engine pauses the tick budget for loss of focus, suspension, the overlay and the Pause key.
@@ -154,7 +154,7 @@ Smooth motion defaults to On, as it did in the old SDL host. The engine samples 
 
 `android/package.json` describes the `org.ancientempires.definitive.debug` test APK. The engine picker accepts a ZIP or folder containing the two matching DAT files. The package contains the client, engine libraries and notices. Build with the engine's `tools/package.py apk android/package.json` and local `--sdk` and `--sdl` paths. Leave installation to the coordinator.
 
-Overkill locks the importer to landscape, which this client now does. Dave avoids requesting the Android keyboard, and Overkill never starts text input. Ancient Empires had started SDL text input even though the game draws its own keyboard. The Android client now skips that request on devices with a system keyboard. On Android 8.1 the shared activity also sets `LAYOUT_STABLE`, which retains system-bar insets across visibility changes. The client reapplies immersive flags without it after start, resume and focus, and sets the window background and bars to black. The original Samsung import transition still needs a device check.
+The shared Android activity now removes the status-bar padding from its game window. The Samsung SM-T580 import transition was checked in round 8. The client uses its own in-game keyboard and the shared Back forwarding. Android Settings uses the device's fullscreen and touch policy.
 
 To compare engine-client pictures and PCM, run the following against the unchanged DOS captures. The seven named pairs in `gallery` put DOS on the left. The picture check compares all 64,000 indices and all 768 DAC bytes. The PCM check feeds the same ordered writes to the SDL host's mixer and `def::SoundStream` and checks each sample. `client_touch` drives the same SDL finger-event path used on a touchscreen and captures its stages in the build tree. `client_storage` checks import, replacement and rereading of both payloads.
 

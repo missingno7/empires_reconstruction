@@ -30,6 +30,7 @@
 #include "game_session.h"
 #include "gfx.h"
 #include "gfx_drivers.h"
+#include "art_raster.h"
 
 #include <string.h>
 
@@ -114,6 +115,8 @@ void vga_box(dos_int x, dos_int y, dos_int w, dos_int h)
         src += VGA_ROW_BYTES;                                                /* 041B: add si,ax, same */
     }
     surface->generation++;
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_present(art, x, y, w, h, surface->visible);
 }
 
 /* ---- gfx_bar: .lst 0425-0446. */
@@ -123,6 +126,8 @@ void vga_bar(dos_int x, dos_int y, dos_int n)
     uint8_t al = (uint8_t)game_active_session()->surface.ink;                        /* 043D */
     uint16_t cx = (uint16_t)n;                              /* 043A */
     memset(di, al, cx);                                        /* 0440: rep stosb */
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, n, 1);
 }
 
 /* ---- gfx_vline: .lst 0447-046E. */
@@ -138,6 +143,8 @@ void vga_vline(dos_int x, dos_int y, dos_int n)
         *di = al;
         di += VGA_ROW_BYTES;                                     /* bx=0x13f; stosb(+1)+add di,bx(+0x13f) = +0x140 */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, 1, n);
 }
 
 /* ---- gfx_clear_rect: .lst 046F-049F. */
@@ -151,6 +158,8 @@ void vga_clear_rect(dos_int x, dos_int y, dos_int w, dos_int h)
         memset(di, al, wv);                                        /* 0494: rep stosb */
         di += VGA_ROW_BYTES;                                          /* 0490/0496: si=0x140-w, add di,si (+ rep's own +w) */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, w, h);
 }
 
 /* ---- gfx_fill_rect: .lst 04A0-04D3.  XOR 0x0F (low nibble only, literally
@@ -164,6 +173,8 @@ void vga_fill_rect(dos_int x, dos_int y, dos_int w, dos_int h)
         for (uint16_t k = 0; k < wv; k++) di[k] ^= 0x0Fu;           /* 04C4-04C8 */
         di += VGA_ROW_BYTES;                                          /* 04BD/04CA: si=0x140-w, add di,si */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, w, h);
 }
 
 /* ---- gfx_save_rect: .lst 04D4-050A.  buf layout: word w, word h, then
@@ -195,6 +206,8 @@ void vga_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
         si += wv;
         di += VGA_ROW_BYTES;                                     /* 0529-052C: ax=0x140-w, add di,ax (+ movsb's own +w) */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, wv, rows);
 }
 
 /* ---- gfx_wipe_rect: .lst 053C-05A6.  Row-for-row framebuffer copy, then
@@ -202,6 +215,8 @@ void vga_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
  * VGA rows are full bytes per pixel -- 058E/0596 `shr ax,1` on both. */
 void vga_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_copy(art, sx, sy, w, h, dx, dy, false, false);
     struct surface_state *surface = &game_active_session()->surface;
     uint8_t *di = surface->rows[(uint16_t)dy] + (uint16_t)dx;          /* 0544-054F */
     const uint8_t *si = surface->rows[(uint16_t)sy] + (uint16_t)sx;      /* 0552-055D */
@@ -223,6 +238,8 @@ void vga_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos
  * (0x140) per source row consumed walking DOWN. */
 void vga_copy_rect_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_copy(art, sx, sy, w, h, dx, dy, false, true);
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
     uint8_t *di = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(rows - 1u) * VGA_ROW_BYTES; /* 05CA-05DB */
@@ -239,6 +256,8 @@ void vga_copy_rect_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int 
  * whole bytes). */
 void vga_copy_rect_flip_h(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_copy(art, sx, sy, w, h, dx, dy, true, false);
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
     uint8_t *row_start = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + wv - 1u;   /* 05FC-0620 */
@@ -258,6 +277,8 @@ void vga_copy_rect_flip_h(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int 
  * mirrored (columns walk right-to-left) while the source walks normally. */
 void vga_copy_rect_flip_hv(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_copy(art, sx, sy, w, h, dx, dy, true, true);
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
     uint8_t *row_start = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx
@@ -284,6 +305,8 @@ void vga_copy_rect_flip_hv(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int
  * column to the LEFT) for the next source row. */
 void vga_copy_rect_split(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_transpose(art, sx, sy, w, h, dx, dy, false);
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;                                                     /* dx register, outer counter, 06BA */
     uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + rows - 1u;                       /* 06A2-06BF */
@@ -311,6 +334,8 @@ void vga_copy_rect_split(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int d
  * 0701-0717), matching split's own outer/inner roles exactly. */
 void vga_copy_rect_split_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_transpose(art, sx, sy, w, h, dx, dy, true);
     uint16_t wv = (uint16_t)w;                                                              /* bx, 0704 */
     uint16_t rows = (uint16_t)h;                                                              /* dx register, outer counter, 06FE */
     uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(wv - 1u) * VGA_ROW_BYTES; /* 06E9-070F */
@@ -353,6 +378,8 @@ dos_int vga_draw_char(dos_int x, dos_int y, dos_int glyph)
     uint8_t color = (uint8_t)game_active_session()->surface.ink;                                              /* 075A-075D */
     uint8_t *row_di0 = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;                            /* 0760-076B */
 
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_glyph(art, x, y, font->sheet_index, g, width, rows, si, color);
     for (uint16_t row = 0; row < rows; row++) {                                        /* 07D5-07DB */
         si += vga_paint_bits(row_di0, si, width, color);   /* the unrolled 8-slot dispatch chain, 0776-07D3 */
         row_di0 += VGA_ROW_BYTES;                                                             /* 07D6 */
@@ -378,6 +405,8 @@ void vga_blit_image(dos_int x, dos_int y, const uint8_t *image)
         si += vga_paint_bits(row_di0, si, pixel_count, color);   /* the unrolled 8-slot dispatch chain, 0810-086D */
         row_di0 += VGA_ROW_BYTES;                                                /* 0870 */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, 2 * n, rows);
 }
 
 /* ---- gfx_blit_bitmap: .lst 087C-08F1.  table = bitmap+0x10 (16 bytes);
@@ -411,6 +440,8 @@ void vga_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
         vga_dirty_queue_append((uint16_t)y, (uint16_t)((uint16_t)x >> 1),
                                 rows, packed_bytes);                                                /* 08DC-08E9 */
     }
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_bitmap(art, x, y, bitmap, 0, 0, packed_bytes * 2, rows, false, true);
 }
 
 /* ---- gfx_copy_rect: .lst 08F2-0AC4 (forward path 093E-09F6, flip path
@@ -596,6 +627,12 @@ void vga_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
     if (surface->object_tag && game_active_session()->scene)
         game_scene_blit(x, y, bitmap, flip, &c);
     vga_copy_rect_draw(surface->rows, &c, table, flip);
+    struct art_raster *art = game_active_session()->art;
+    if (art && bitmap[0x20]) {
+        const int offset = (int)(c.si - bitmap - 0x22);
+        art_raster_bitmap(art, c.col * 2, c.yv, bitmap, 2 * (offset % bitmap[0x20]),
+                          offset / bitmap[0x20], c.cx * 2, c.dxr, flip != 0, false);
+    }
 }
 
 /* ---- gfx_set_pixel: .lst 0AC5-0ADF. */
@@ -606,6 +643,8 @@ void vga_set_pixel(dos_int x, dos_int y)
     if (surface->object_tag && game_active_session()->scene)
         game_scene_line(x, y, 1, (uint8_t)surface->ink);
     di[(uint16_t)x] = (uint8_t)surface->ink;          /* 0AD4-0ADA */
+    struct art_raster *art = game_active_session()->art;
+    if (art) art_raster_clear(art, x, y, 1, 1);
 }
 
 /* ---- gfx_get_pixel: .lst 0AE0-0AF9. */

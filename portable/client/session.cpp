@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "packs.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -31,8 +32,19 @@ void Session::publish(const empires_frame& frame)
     native_serial_ = ++serial_;
 }
 
+void Session::use_packs(const Packs& packs)
+{
+    if (!empires_session_enable_art(run_.get()))
+        throw std::runtime_error("Could not start the pack raster");
+    packs_ = &packs;
+}
+
 def::XrgbFrame Session::picture(double tick, bool smooth)
 {
+    if (packs_) {
+        sampled_.assign(pixels_.begin(), pixels_.end());
+        if (packs_->paint(frame_, sampled_, tick)) return {320, 200, sampled_, 1.0, 1, ++serial_};
+    }
     if (!smooth) return picture();
     const auto indices = scene_.sample(frame_, tick);
     if (indices.empty()) return picture();
@@ -62,6 +74,12 @@ const empires_frame& Session::advance(std::uint32_t tick, std::span<const empire
             if (event.kind != EMPIRES_TEXT_RUN)
                 continue;
             text_.push_back(text(event.value.text));
+        }
+        if (packs_) {
+            if (frame_.active_cue != previous.active_cue || frame_.cue_instance != previous.cue_instance)
+                audio.replace(frame_.wait.tick, false, packs_->sound(false, frame_.active_cue));
+            if (frame_.active_music != previous.active_music || frame_.music_instance != previous.music_instance)
+                audio.replace(frame_.wait.tick, true, packs_->sound(true, frame_.active_music));
         }
         if (frame_.status == EMPIRES_FINISHED ||
             (handoff && frame_.wait.reason == previous.wait.reason &&

@@ -1101,6 +1101,7 @@ void sound_voice_table_reload(dos_int v)
     if (sound->music_enabled == 0)
         return;
 
+    ++sound->music_instance;
     if (sound->backend == 2) {
         (void)record_panel_rebuild();
         sound->voice_count = 4;
@@ -1449,6 +1450,7 @@ void stream_control_block_arm(dos_int n)
     if ((dos_uint)n > (dos_uint)game_active_session()->sound.cue_index)
         return;
 
+    ++game_active_session()->sound.cue_instance;
     game_active_session()->sound.cue_index = n;
     {
         uint16_t off = (uint16_t)((uint16_t)(dos_uint)n << 1);
@@ -1499,10 +1501,14 @@ void sound_wait_for_cue(void)
     if (sound_cue_pending())
         game_host_wait(GAME_WAIT_CUE, (dos_uint)game_active_session()->sound.cue_index);
     while (sound_cue_pending()) {
+#ifdef EMPIRES_CLASSIC_PROOF
         if (timer_service_is_manual())
             timer_service_tick();
         else
             timer_platform_wait_tick();
+#else
+        timer_service_tick();
+#endif
     }
 }
 

@@ -572,7 +572,11 @@ void blitter_patch_variant(void)
    of twelve calls, no branches. */
 void boot_init_seed_rand(struct game_session *game)
 {
+#ifdef EMPIRES_CLASSIC_PROOF
     game_random_seed(&game->random, game->hosted ? game->host_seed : (dos_uint)dosio_bios_ticks());
+#else
+    game_random_seed(&game->random, game->host_seed);
+#endif
     timer_irq_install();
     /* PORT: dos_critical_error_install() dropped -- DOS-only, no portable
      * equivalent (tu-porting-rules.md sec 4). */
@@ -695,11 +699,14 @@ void game_abort(enum GameRunResult how)
 void game_main(void)
 {
     struct game_session *game = game_active_session();
-    if (game->hosted || video_mode_select()) {
-        boot_init_seed_rand(game);
-        game_run(game);
-        game->campaign.abort_target = NULL;
-        game_shutdown();
-        video_set_text_mode();
-    }
+#ifdef EMPIRES_CLASSIC_PROOF
+    if (!game->hosted && !video_mode_select()) return;
+#endif
+    boot_init_seed_rand(game);
+    game_run(game);
+    game->campaign.abort_target = NULL;
+    game_shutdown();
+#ifdef EMPIRES_CLASSIC_PROOF
+    video_set_text_mode();
+#endif
 }

@@ -1,5 +1,4 @@
 namespace empires {
-namespace {
 void Host::inspect(const empires_frame& publication)
 {
     if (publication.wait.reason == GAME_WAIT_CONTENT)
@@ -206,6 +205,5 @@ void Host::prove_touch(const fs::path& out)
     const auto name = std::string_view(reinterpret_cast<const char*>(payload.data()), payload.size());
     require(name.find("Tablet") != std::string_view::npos, "Touch name was absent from save bytes");
     std::cout << "Touch slot removal, sign-in, map, menu, Jump, Use, Exit and Save\n";
-}
 }
 }

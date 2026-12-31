@@ -32,6 +32,7 @@ struct sound_state {
     size_t events_written;
     uint32_t service_ticks;
     int origin;
+    uint32_t cue_instance, music_instance;
     sound_cue_sink cue_sink;
     void *cue_context;
     void (*write_sink)(void *context, int kind, uint16_t a, uint16_t b, bool effects);

@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "packs.hpp"
 #include "storage.hpp"
 
 extern "C" {
@@ -8,6 +9,7 @@ extern "C" {
 
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -120,6 +122,14 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
     require(bool(tape >> seed >> last_tick), "Missing recording header");
     const Saves import(out / "import", {});
     Session game({assets, static_cast<std::uint16_t>(seed), import.get(61), import.get(62), backend, true, true});
+    const bool expect_changes = std::getenv("EMPIRES_PACK_CHANGED") != nullptr;
+    std::optional<Packs> packs;
+    if (const char* path = std::getenv("EMPIRES_PACK_PROBE")) {
+        packs.emplace(assets, backend);
+        const std::array directories{fs::path(path)};
+        packs->load(directories);
+        game.use_packs(*packs);
+    }
     std::multimap<unsigned, empires_action> inputs;
     unsigned tick, kind, pressed, value;
     while (tape >> tick >> kind >> pressed >> value)
@@ -138,6 +148,8 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
     std::size_t runs = 0, nonzero = 0;
     std::map<std::string_view, std::size_t> scene_roles;
     std::size_t placed = 0;
+    std::size_t changed_pictures = 0, changed_samples = 0;
+    std::optional<std::uint32_t> shown;
     for (tick = 0; tick <= last_tick; ++tick) {
         actions.clear();
         const auto [begin, end] = inputs.equal_range(tick);
@@ -160,19 +172,32 @@ void replay(const char* assets, const fs::path& out, empires_audio_backend backe
         runs += game.text_runs().size();
         for (const auto& object : game.scene().objects()) ++scene_roles[object.role];
         for (const auto& request : game.cues()) placed += request.position.has_value();
+        if (packs && shown != frame.picture_generation) {
+            shown = frame.picture_generation;
+            if (!std::ranges::equal(game.picture().xrgb, game.picture(tick, false).xrgb))
+                ++changed_pictures;
+        }
         const auto pcm = game.audio.render(frame.wait.tick);
         reference.resize(pcm.size());
         audio_render(reference.data(), static_cast<int>(reference.size()));
         for (std::size_t i = 0; i < pcm.size(); ++i) {
-            if (pcm[i] != float(reference[i]) / 32768.0f)
-                throw std::runtime_error("PCM difference at tick " + std::to_string(tick) +
+            if (pcm[i] != float(reference[i]) / 32768.0f) {
+                ++changed_samples;
+                if (!expect_changes) throw std::runtime_error("PCM difference at tick " + std::to_string(tick) +
                     ", sample " + std::to_string(cursor + i) + ", cue " + std::to_string(cue));
+            }
             nonzero += reference[i] != 0;
         }
         cursor += pcm.size();
         if (frame.status == EMPIRES_FINISHED) break;
     }
     require(audio_mixer_dropped_events() == 0, "Legacy mixer dropped reference events");
+    if (packs) {
+        require(expect_changes ? changed_pictures > 0 && changed_samples > 0 : changed_pictures == 0,
+                "Pack did not produce the expected picture and PCM results");
+        packs->report(out / ("presenter-pack-usage-" + std::to_string(backend) + ".tsv"));
+        std::cout << "Pack changed " << changed_pictures << " pictures and " << changed_samples << " samples\n";
+    }
     std::cout << "backend " << backend << ", " << cursor << " PCM samples, " << nonzero
               << " audible, " << runs << " text runs; cues";
     for (const auto& [id, count] : cues) std::cout << ' ' << id << '=' << count;

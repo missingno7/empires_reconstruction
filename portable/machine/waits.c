@@ -31,21 +31,29 @@ void game_host_wait_deadline(uint32_t deadline)
 {
     game_host_wait(GAME_WAIT_DEADLINE, deadline);
     while (game_active_session()->clock.ticks < deadline) {
+#ifdef EMPIRES_CLASSIC_PROOF
         if (timer_service_is_manual())
             timer_service_tick();
         else
             timer_platform_wait_tick();
+#else
+        timer_service_tick();
+#endif
     }
 }
 
 void timer_irq_install(void)
 {
+#ifdef EMPIRES_CLASSIC_PROOF
     if (!timer_service_is_manual())
         timer_platform_start();
+#endif
 }
 
 void timer_irq_restore(void)
 {
+#ifdef EMPIRES_CLASSIC_PROOF
     if (!timer_service_is_manual())
         timer_platform_stop();
+#endif
 }

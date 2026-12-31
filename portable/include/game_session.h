@@ -148,6 +148,7 @@ struct game_session {
     struct menu_state menu;
     struct game_ui ui;
     struct game_scene *scene;
+    struct art_raster *art;
     uint32_t scene_source;
     struct sound_state sound;
     struct opl_state opl;

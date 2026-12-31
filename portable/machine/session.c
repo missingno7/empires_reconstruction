@@ -1,4 +1,5 @@
 #include "empires_session.h"
+#include "art_raster.h"
 #include "game.h"
 
 #include <stdio.h>
@@ -292,10 +293,22 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
         .targets = session->game.ui.targets,
         .target_count = session->done ? 0 : session->game.ui.count,
         .scene = session->done ? NULL : game_scene_view(&session->game),
+        .art = session->game.art ? session->game.art->visible : NULL,
+        .active_cue = session->game.sound.stream_active ? session->game.sound.cue_index : -1,
+        .active_music = session->game.sound.voice_mode ? session->game.sound.track_record : -1,
+        .cue_instance = session->game.sound.cue_instance,
+        .music_instance = session->game.sound.music_instance,
     };
     frame->wait.tick = session->game.clock.ticks;
     sync_mutex_unlock(&session->mutex);
     return true;
+}
+
+bool empires_session_enable_art(struct empires_session *session)
+{
+    if (!session || session->reported) return false;
+    if (!session->game.art) session->game.art = calloc(1, sizeof(*session->game.art));
+    return session->game.art != NULL;
 }
 
 bool empires_session_save(const struct empires_session *session, unsigned record,
@@ -319,5 +332,6 @@ void empires_session_destroy(struct empires_session *session)
     free(session->events);
     free(session->actions);
     game_scene_destroy(session->game.scene);
+    free(session->game.art);
     free(session);
 }

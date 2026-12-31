@@ -1,5 +1,6 @@
 #include "archive_files.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,17 @@
 #include <dirent.h>
 #include <strings.h>
 #endif
+
+static FILE *open_utf8(const char *path, bool write)
+{
+#ifdef _WIN32
+    wchar_t wide[1024];
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 1024)) return NULL;
+    return _wfopen(wide, write ? L"wb" : L"rb");
+#else
+    return fopen(path, write ? "wb" : "rb");
+#endif
+}
 
 void machine_join_path(char *out, size_t out_sz, const char *dir, const char *name)
 {
@@ -29,21 +41,27 @@ int machine_find_file(const char *dir, const char *want, char *out, size_t out_s
 {
 #ifdef _WIN32
     char pattern[1024];
-    WIN32_FIND_DATAA fd;
+    wchar_t pattern_w[1024], want_w[1024];
+    WIN32_FIND_DATAW fd;
     HANDLE h;
 
     snprintf(pattern, sizeof(pattern), "%s\\*", dir);
-    h = FindFirstFileA(pattern, &fd);
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, pattern, -1, pattern_w, 1024) ||
+        !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, want, -1, want_w, 1024)) return -1;
+    h = FindFirstFileW(pattern_w, &fd);
     if (h == INVALID_HANDLE_VALUE) {
         return -1;
     }
     do {
-        if (_stricmp(fd.cFileName, want) == 0) {
-            machine_join_path(out, out_sz, dir, fd.cFileName);
+        if (_wcsicmp(fd.cFileName, want_w) == 0) {
+            char name[1024];
+            int n = WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, 1024, NULL, NULL);
             FindClose(h);
+            if (!n) return -1;
+            machine_join_path(out, out_sz, dir, name);
             return 0;
         }
-    } while (FindNextFileA(h, &fd));
+    } while (FindNextFileW(h, &fd));
     FindClose(h);
     return -1;
 #else
@@ -71,7 +89,7 @@ int machine_read_file(const char *path, uint8_t **out_data, long *out_size)
     long sz;
     uint8_t *buf;
 
-    f = fopen(path, "rb");
+    f = open_utf8(path, false);
     if (!f) {
         return -1;
     }
@@ -106,7 +124,7 @@ int machine_read_file(const char *path, uint8_t **out_data, long *out_size)
 
 const char *machine_write_overlay(const char *path, const void *data, size_t size)
 {
-    FILE *file = fopen(path, "wb");
+    FILE *file = open_utf8(path, true);
     if (!file)
         return "write: cannot create save overlay";
     size_t written = fwrite(data, 1, size, file);

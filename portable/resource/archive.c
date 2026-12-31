@@ -218,6 +218,12 @@ int resource_archive_open(int dir)
  * image when the archive is opened, so resource_load_record sees exactly
  * the bytes the historical code would have read back. */
 static char g_save_dir[1024] = ".";
+static resource_save_storage save_storage;
+
+void resource_set_save_storage(const resource_save_storage *storage)
+{
+    save_storage = storage ? *storage : (resource_save_storage){0};
+}
 
 void resource_set_save_dir(const char *dir)
 {
@@ -244,6 +250,14 @@ static void apply_save_overlays(int dir)
         long n = 0;
         uint32_t o1 = dos_rd32(a->data + 4u * i);
         uint32_t o2 = dos_rd32(a->data + 4u * (i + 1u));
+        if (save_storage.load) {
+            size_t size = 0;
+            dos_uint key = (dos_uint)(((unsigned)dir << 12) | i);
+            const uint8_t *payload = save_storage.load(save_storage.context, key, &size);
+            if (payload && o2 >= o1 + 2u && size == o2 - o1 - 2u)
+                memcpy(a->data + o1 + 2u, payload, size);
+            continue;
+        }
         overlay_path(path, sizeof path, dir, i);
         if (read_whole_file(path, &bytes, &n) != 0)
             continue;
@@ -280,7 +294,15 @@ int resource_file_write_record(dos_uint index, const void *data)
     length = dos_i16((int32_t)(o2 - o1));      /* `int length = second - first;` */
     if (length < 2)
         return -1;
-    memcpy(a->data + o1 + 2u, data, (size_t)(length - 2));
+    size_t size = (size_t)(length - 2);
+    if (save_storage.store) {
+        if (save_storage.store(save_storage.context, index, data, size) != 0) {
+            g_failure_fn((int)group, "write: save storage rejected payload");
+            return -1;
+        }
+        memcpy(a->data + o1 + 2u, data, size);
+        return 0;
+    }
     overlay_path(path, sizeof path, (int)group, slot);
     f = fopen(path, "wb");
     if (!f) {
@@ -289,8 +311,13 @@ int resource_file_write_record(dos_uint index, const void *data)
         g_failure_fn((int)group, "write: cannot create save overlay");
         return -1;
     }
-    fwrite(data, 1, (size_t)(length - 2), f);
-    fclose(f);
+    size_t written = fwrite(data, 1, size, f);
+    int closed = fclose(f);
+    if (written != size || closed != 0) {
+        g_failure_fn((int)group, "write: cannot finish save overlay");
+        return -1;
+    }
+    memcpy(a->data + o1 + 2u, data, size);
     return 0;
 }
 
@@ -400,8 +427,15 @@ static void sprite_sheet_decode_indexed(uint8_t *p)
     }
 }
 
+static resource_load_observer_fn load_observer;
+
+void resource_set_load_observer(resource_load_observer_fn observer)
+{
+    load_observer = observer;
+}
+
 /* ---- F_656C -- resource_load_record ------------------------------------ */
-dos_int resource_load_record(dos_uint packed)
+static dos_int load_record(dos_uint packed)
 {
     dos_uint d = (dos_uint)(packed >> 12);
     dos_uint p = (dos_uint)(packed & 0xfffu);
@@ -477,6 +511,16 @@ dos_int resource_load_record(dos_uint packed)
     }
 
     return s;
+}
+
+dos_int resource_load_record(dos_uint packed)
+{
+    if (load_observer)
+        load_observer(false, packed);
+    dos_int size = load_record(packed);
+    if (load_observer)
+        load_observer(true, (dos_uint)size);
+    return size;
 }
 
 /* ---- F_684A -- resource_load_record_alloc ------------------------------ */

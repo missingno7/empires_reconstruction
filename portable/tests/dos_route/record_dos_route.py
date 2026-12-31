@@ -1,6 +1,7 @@
 """Record the Near East save and relaunch in the untouched VGA DOS program."""
 
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -33,6 +34,24 @@ SITES = {
     "signin": 0xAB66, "map": 0xD26C, "level": 0x4713, "turn": 0x3A75,
     "deal": 0x8AA2, "sound": 0xCAF1, "save": 0xA13F, "shutdown": 0x49E3,
     "ray_pixel": 0x5F5B, "ray_hit": 0x601B,
+}
+
+# Sample successful polls and the entry/exit of blocking waits. Empty busy
+# polls repeat between these boundaries and would swamp the recorder.
+CLOCK_SITES = {
+    "delay": 0x6C26, "delay_done": 0x6C56,
+    "arm": 0x6C57, "wait": 0x6C6F, "wait_done": 0x6C86,
+    "deadline_due": 0x6CA0, "intro_due": 0x53A5,
+    "key_wait": 0x6B1A, "key_ready": 0x6B50,
+    "load": 0x656C, "load_done": 0x6770, "load_alloc": 0x684A, "load_into": 0x68AA,
+}
+
+# Input loads in the original turn loop. Repeated reads of Up have distinct
+# instruction sites so a release between them can affect the latter read.
+ACTION_SITES = {
+    0x3CAC: (0, 0xB68), 0x3DAF: (1, 0xB6E), 0x3DBA: (0, 0xB68),
+    0x3E09: (2, 0xB6C), 0x3E14: (0, 0xB68), 0x3E60: (0, 0xB68),
+    0x3F41: (3, 0xB6A), 0x40E3: (0, 0xB68), 0x40EA: (4, 0xB70),
 }
 
 SIGNIN = [
@@ -76,13 +95,13 @@ def archive_record(path, index):
     return data[start:end]
 
 
-def commands():
+def commands(clock=False, sites=SITES, picture_sites=SNAPSHOTS):
     def observe(ip, address, length, label):
         return f"0 on_exec lin {CS + ip:x} {LIMIT} dump {address} {length:x} {label}"
 
-    for label, ip in SITES.items():
+    for label, ip in sites.items():
         yield observe(ip, f"{DS:x}", 0xC580, label)
-        if label in SNAPSHOTS:
+        if label in picture_sites:
             yield observe(ip, "a0000", 320 * 200, label + "-visible")
             yield observe(ip, f"{ROWS:x}", 320 * 200, label + "-rows")
         if label == "palette":
@@ -92,15 +111,22 @@ def commands():
         if label == "drain":
             yield observe(ip, "400", 0x40, "bios")
     yield f"0 watch {DS + 0xB76:x} 4 ticks.tsv w"
+    if clock:
+        for label, ip in CLOCK_SITES.items():
+            yield observe(ip, f"{DS + 0xB76:x}", 4, label + "-clock")
+            if label in {"arm", "delay", "wait", "key_wait", "load", "load_alloc", "load_into"}:
+                yield observe(ip, "ss:sp", 4, label + "-stack")
+        for ip, (_, address) in ACTION_SITES.items():
+            yield observe(ip, f"{DS + 0xB68:x}", 0x12, f"action-{ip:x}")
 
 
 def field(data, off, width=2, signed=False):
     return int.from_bytes(data[off:off + width], "little", signed=signed)
 
 
-def snapshots(work):
+def snapshots(work, sites=SITES, picture_sites=SNAPSHOTS):
     events = []
-    for label, ip in SITES.items():
+    for label, ip in sites.items():
         for ordinal in range(1, LIMIT + 1):
             prefix = work / f"{label}.{ordinal}"
             metadata = Path(f"{prefix}.json")
@@ -113,7 +139,7 @@ def snapshots(work):
             data = Path(f"{prefix}.bin").read_bytes()
             if len(data) != 0xC580:
                 raise ValueError(f"{prefix}: truncated DOS state")
-            if label in SNAPSHOTS:
+            if label in picture_sites:
                 off, seg = struct.unpack_from("<HH", data, 0x3924 + 184 * 4)
                 if data[0xBFCD] != 5 or seg * 16 + off != ROWS:
                     raise ValueError(f"{prefix}: VGA selector or row mapping changed")
@@ -139,7 +165,7 @@ def snapshots(work):
                 event["value"] = field(bios, field(bios, 0x1A))
             if label == "sound":
                 event["value"] = field((work / f"cue.{ordinal}.bin").read_bytes(), 0)
-            if label in SNAPSHOTS:
+            if label in picture_sites:
                 for plane in ("visible", "rows"):
                     image = (work / f"{label}-{plane}.{ordinal}.bin").read_bytes()
                     if len(image) != 320 * 200:
@@ -154,24 +180,141 @@ def snapshots(work):
         else:
             raise ValueError(f"{label} hit observation limit {LIMIT}")
 
-    events.sort(key=lambda event: (event["ms"], SITES[event["event"]], event["ordinal"]))
+    events.sort(key=lambda event: (event["ms"], sites[event["event"]], event["ordinal"]))
     palette = None
     for event in events:
         if event["event"] == "palette":
             palette = event["dac"]
-        if event["event"] in SNAPSHOTS:
+        if event["event"] in picture_sites:
             if palette is None:
                 raise ValueError("snapshot before first VGA DAC write")
             event["dac"] = palette
     return events
 
 
-def run(work, assets, runner, actions, previous_save=None):
+def clock_samples(work):
+    events = []
+    for label, ip in CLOCK_SITES.items():
+        for ordinal in range(1, LIMIT + 1):
+            stem = work / f"{label}-clock.{ordinal}"
+            metadata = Path(f"{stem}.json")
+            if not metadata.is_file():
+                break
+            info = json.loads(metadata.read_text())
+            reg = {name: int(value, 16) for name, value in info["registers"].items()}
+            if reg["cs"] * 16 != CS or reg["eip"] != ip or info["hit"] != ordinal:
+                raise ValueError(f"{metadata}: unexpected clock observation")
+            tick, = struct.unpack("<I", Path(f"{stem}.bin").read_bytes())
+            event = {"event": label, "tick": tick, "ms": info["emulated_ms"], "ordinal": ordinal}
+            stack = work / f"{label}-stack.{ordinal}.bin"
+            if stack.is_file():
+                event["caller"], event["arg"] = struct.unpack("<Hh", stack.read_bytes())
+            elif label == "key_ready":
+                event["value"] = reg["eax"] & 0xFFFF
+            elif label == "intro_due":
+                event["target"] = ((reg["edx"] & 0xFFFF) << 16) | (reg["eax"] & 0xFFFF)
+            elif label == "load_done":
+                event["value"] = reg["eax"] & 0xFFFF
+            events.append(event)
+        else:
+            raise ValueError(f"{label} hit observation limit {LIMIT}")
+    return sorted(events, key=lambda event: event["ms"])
+
+
+def action_samples(work):
+    events = []
+    for ip, (action, address) in ACTION_SITES.items():
+        for ordinal in range(1, LIMIT + 1):
+            stem = work / f"action-{ip:x}.{ordinal}"
+            metadata = Path(f"{stem}.json")
+            if not metadata.is_file():
+                break
+            info = json.loads(metadata.read_text())
+            if (int(info["registers"]["eip"], 16) != ip
+                    or int(info["registers"]["cs"], 16) * 16 != CS
+                    or info["hit"] != ordinal):
+                raise ValueError(f"{metadata}: unexpected held-action observation")
+            state = Path(f"{stem}.bin").read_bytes()
+            events.append({
+                "event": "action", "tick": field(state, 14, 4), "ms": info["emulated_ms"],
+                "site": ip, "action": action, "held": int(field(state, address - 0xB68) != 0),
+            })
+        else:
+            raise ValueError(f"action site {ip:x} hit observation limit {LIMIT}")
+    return events
+
+
+def measure_pace(events, timing):
+    """Keep emulated time separate from the logical tick tape."""
+    def elapsed_ns(start, end):
+        return int((Decimal(str(end["ms"])) - Decimal(str(start["ms"]))) * 1_000_000)
+
+    milestones = {}
+    for event in events:
+        if event["event"] in {"boot", "palette", "box", "signin", "map", "level", "turn"}:
+            milestones.setdefault(event["event"], {"tick": event["tick"], "ms": event["ms"]})
+
+    waits, loads, key_waits = [], [], []
+    active_loads = []
+    arm = wait = delay = None
+    for event in timing:
+        kind = event["event"]
+        if kind == "arm":
+            arm = event
+        elif kind == "wait":
+            wait = event
+        elif kind in {"wait_done", "deadline_due"}:
+            work_end = wait if kind == "wait_done" else event
+            waits.append({
+                "kind": kind, "caller": arm["caller"], "requested_ticks": arm["arg"],
+                "arm_tick": arm["tick"], "wait_tick": work_end["tick"], "end_tick": event["tick"],
+                "work_ns": elapsed_ns(arm, work_end), "blocked_ns": elapsed_ns(work_end, event),
+            })
+        elif kind == "delay":
+            delay = event
+        elif kind == "delay_done":
+            waits.append({
+                "kind": kind, "caller": delay["caller"], "requested_ticks": delay["arg"],
+                "wait_tick": delay["tick"], "end_tick": event["tick"],
+                "blocked_ns": elapsed_ns(delay, event),
+            })
+        elif kind == "load":
+            active_loads.append(event)
+        elif kind == "load_done":
+            start = active_loads.pop()
+            loads.append({
+                "record": start["arg"] & 0xFFFF, "caller": start["caller"],
+                "start_tick": start["tick"], "end_tick": event["tick"],
+                "decoded_bytes": event["value"], "elapsed_ns": elapsed_ns(start, event),
+            })
+    request = None
+    reads = (event for event in events if event["event"] == "read")
+    asks = (event for event in timing if event["event"] == "key_wait")
+    for event in sorted((*reads, *asks), key=lambda entry: entry["ms"]):
+        if event["event"] == "key_wait":
+            if request is None:
+                request = event
+        elif request is not None:
+            key_waits.append({
+                "caller": request["caller"], "start_tick": request["tick"], "end_tick": event["tick"],
+                "elapsed_ns": elapsed_ns(request, event),
+            })
+            request = None
+    return {
+        "schema": "empires-dos-pace-v1", "milestones": milestones,
+        "waits": waits, "loads": loads, "key_waits": key_waits,
+    }
+
+
+def run(work, assets, runner, actions, previous_save=None, *, clock=False, timeout=70,
+        sites=SITES, picture_sites=SNAPSHOTS):
     work.mkdir()
     shutil.copyfile(assets / "AEPROG.EXE", work / "AEPROG.EXE")
     shutil.copyfile(previous_save or assets / "AE000.DAT", work / "AE000.DAT")
     shutil.copyfile(assets / "AE001.DAT", work / "AE001.DAT")
-    (work / "route.txt").write_text("\n".join([*commands(), *actions]) + "\n", encoding="ascii")
+    (work / "route.txt").write_text(
+        "\n".join([*commands(clock, sites, picture_sites), *actions]) + "\n", encoding="ascii",
+    )
     (work / "RUN.BAT").write_bytes(
         b"@echo off\r\ndate 01-01-1990\r\ntime 00:00:00\r\n"
         b"AEPROG.EXE -V -SI\r\necho RETURNED>RETURNED.TXT\r\n"
@@ -190,14 +333,23 @@ def run(work, assets, runner, actions, previous_save=None):
     with (work / "host.log").open("wb") as log:
         subprocess.run(
             [str(runner), "-conf", "dosbox.conf", "-fastlaunch", "-exit", "-nomenu"],
-            cwd=work, stdout=log, stderr=subprocess.STDOUT, timeout=70, check=True,
+            cwd=work, stdout=log, stderr=subprocess.STDOUT, timeout=timeout, check=True,
             env=dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"),
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    events = snapshots(work)
+    events = snapshots(work, sites, picture_sites)
     (work / "events.jsonl").write_text(
         "".join(json.dumps(event, sort_keys=True) + "\n" for event in events), encoding="ascii",
     )
+    if clock:
+        timing = sorted(clock_samples(work) + action_samples(work), key=lambda event: event["ms"])
+        (work / "clock.jsonl").write_text(
+            "".join(json.dumps(event, sort_keys=True) + "\n" for event in timing),
+            encoding="ascii",
+        )
+        (work / "pace.json").write_text(
+            json.dumps(measure_pace(events, timing), indent=2) + "\n", encoding="ascii",
+        )
     return events
 
 
@@ -227,6 +379,7 @@ def main():
     parser.add_argument("out", type=Path, help="new directory under an ignored build-portable* tree")
     parser.add_argument("--assets", default=ROOT / "assets", type=Path)
     parser.add_argument("--runner", default=RUNNER, type=Path)
+    parser.add_argument("--clock", action="store_true", help="capture the route's clock boundaries")
     args = parser.parse_args()
     for name, digest in PINS.items():
         path = args.assets / name if name != "dosbox-x-v3.exe" else args.runner
@@ -236,7 +389,7 @@ def main():
 
     start = out / "fresh"
     print("Recording DOS fresh game through Exit and Save", flush=True)
-    first = run(start, args.assets.resolve(), args.runner.resolve(), ACTIONS[0])
+    first = run(start, args.assets.resolve(), args.runner.resolve(), ACTIONS[0], clock=args.clock)
     check_route(first, resume=False)
     saved = start / "AE000.DAT"
     if not (start / "RETURNED.TXT").is_file() or file_hash(saved) == PINS["AE000.DAT"]:
@@ -247,7 +400,7 @@ def main():
 
     resumed = out / "resume"
     print("Recording DOS relaunch from the saved archive", flush=True)
-    second = run(resumed, args.assets.resolve(), args.runner.resolve(), ACTIONS[1], saved)
+    second = run(resumed, args.assets.resolve(), args.runner.resolve(), ACTIONS[1], saved, clock=args.clock)
     check_route(second, resume=True)
     first_turn = next(event for event in second if event["event"] == "turn")
     if first_turn["energy"] != record[2 + 9 * 27 + 21]:
@@ -260,6 +413,8 @@ def main():
         "save_archive": file_hash(saved),
         "save_records": {i: sha(archive_record(saved, i)[2:]) for i in (61, 62)},
     }
+    if args.clock:
+        receipt["clock"] = {work.name: file_hash(work / "clock.jsonl") for work in (start, resumed)}
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="ascii")
     print(f"DOS route recorded with {len(first)} fresh and {len(second)} resumed events")
 

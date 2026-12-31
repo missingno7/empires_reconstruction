@@ -1,6 +1,7 @@
 /* src/HITTEST.C: Tile and sprite hit testing. */
 #include "game.h"
 #include "gfx_tween.h"
+#include "raycast.h"
 
 struct B3 { dos_uchar a, b, c; };
 
@@ -216,17 +217,29 @@ void sprite_slots_redraw(void)
 }
 
 
+static raycast_sample_observer sample_observer;
+
+void raycast_set_sample_observer(raycast_sample_observer observer)
+{
+    sample_observer = observer;
+}
+
 /* ---- F_5F3C (original code at 0x5F3C) ---- */
 dos_int board_raycast_hit_test(dos_int x, dos_int y)
 {
     dos_char c;
     if (display_mode == 5) {
-        switch (gfx_get_pixel(x, y + 0xb8)) {
-        case 0x83: return 1;
-        case 0x86: return 2;
-        case 0x8a: return 3;
-        default: return 0;
+        dos_int pixel = gfx_get_pixel(x, y + 0xb8);
+        uint8_t hit;
+        switch (pixel) {
+        case 0x83: hit = 1; break;
+        case 0x86: hit = 2; break;
+        case 0x8a: hit = 3; break;
+        default:   hit = 0; break;
         }
+        if (sample_observer)
+            sample_observer(x, y, (uint8_t)pixel, hit);
+        return hit;
     } else {
         x -= gc0b2;
         y -= gc0b4;

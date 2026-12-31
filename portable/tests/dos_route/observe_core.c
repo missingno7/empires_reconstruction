@@ -1,7 +1,8 @@
-/* Headless observer for the existing C17 core, using MinGW link wrappers.
- * The tape contains original IRQ samples: tick, scan byte, ASCII.
- * Each wrapper calls the ordinary entry point and preserves its result. */
+/* Headless C17 observer. The legacy tape supplies IRQ ticks and scan bytes.
+ * The clock tape also supplies original service boundaries in order.
+ * MinGW wrappers keep observations outside the rules' return values. */
 #include "game.h"
+#include "raycast.h"
 #include "sha256.h"
 
 #include <stdio.h>
@@ -10,14 +11,102 @@ static FILE *tape;
 static unsigned next_tick, next_scan, next_ascii, end_tick;
 static int have_input;
 static dos_ulong seed;
-static dos_ulong projected_random_state;
+
+struct clock_sample {
+    char kind[20];
+    unsigned tick;
+    unsigned value;
+};
+
+static struct clock_sample *clock_samples;
+static size_t clock_count, clock_cursor;
+static const char *wait_done;
+static unsigned idle_polls;
+
+enum { SLOT_BYTES = 270 };
+struct slot_payload {
+    uint8_t bytes[SLOT_BYTES];
+    bool present;
+    bool stored;
+};
+static struct slot_payload memory_slots[2];
+static const char *memory_save_dir;
+
+static FILE *open_slot(const char *dir, unsigned slot, const char *mode)
+{
+    char path[2048];
+    int n = snprintf(path, sizeof path, "%s/AE000_%03u.rec", dir, slot);
+    return n >= 0 && (size_t)n < sizeof path ? fopen(path, mode) : NULL;
+}
+
+static const uint8_t *load_slot(void *context, dos_uint index, size_t *size)
+{
+    struct slot_payload *slots = context;
+    if (index < 61 || index > 62 || !slots[index - 61].present)
+        return NULL;
+    *size = SLOT_BYTES;
+    return slots[index - 61].bytes;
+}
+
+static int store_slot(void *context, dos_uint index, const uint8_t *data, size_t size)
+{
+    struct slot_payload *slots = context;
+    if (index < 61 || index > 62 || size != SLOT_BYTES)
+        return -1;
+    struct slot_payload *slot = &slots[index - 61];
+    memcpy(slot->bytes, data, size);
+    slot->present = slot->stored = true;
+    return 0;
+}
+
+static void open_memory_saves(const char *dir)
+{
+    memory_save_dir = dir;
+    for (unsigned i = 0; i < 2; ++i) {
+        FILE *file = open_slot(dir, i + 61, "rb");
+        if (file) {
+            size_t n = fread(memory_slots[i].bytes, 1, SLOT_BYTES, file);
+            int extra = fgetc(file);
+            int failed = ferror(file);
+            fclose(file);
+            if (n != SLOT_BYTES || extra != EOF || failed) {
+                fputs("invalid imported save payload\n", stderr);
+                exit(2);
+            }
+            memory_slots[i].present = true;
+        }
+    }
+    const resource_save_storage storage = {memory_slots, load_slot, store_slot};
+    resource_set_save_storage(&storage);
+}
+
+static void close_memory_saves(void)
+{
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!memory_slots[i].stored)
+            continue;
+        FILE *file = open_slot(memory_save_dir, i + 61, "wb");
+        if (!file)
+            exit(2);
+        size_t n = fwrite(memory_slots[i].bytes, 1, SLOT_BYTES, file);
+        int closed = fclose(file);
+        if (n != SLOT_BYTES || closed != 0)
+            exit(2);
+    }
+}
 
 void __real_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h);
 void __real_video_load_palette(const uint8_t *palette);
 dos_int __real_keyboard_read_blocking_hotkeys(void);
+dos_int __real_keyboard_poll_nonblocking(void);
+void __real_timer_deadline_arm(dos_int ticks);
+void __real_timer_deadline_wait(void);
+void __real_timer_wait_ticks(dos_int ticks);
+dos_int __real_timer_deadline_reached(void);
+dos_ulong __real_timer_poll_until(dos_ulong target);
+bool __real_input_action_held(game_action action);
 void __real_cc_srand(dos_uint value);
 dos_int __real_cc_rand(void);
-void __real_stream_control_block_arm(dos_int cue);
 void __real_slot_table_save(void);
 
 static void observe(const char *event, unsigned value, int picture)
@@ -28,7 +117,7 @@ static void observe(const char *event, unsigned value, int picture)
            "\"random_state\":%lu,\"artifacts\":[%u,%u,%u,%u,%u,%u]",
            event, value, (unsigned long)timer_ticks,
            campaign_round_node_cursor, current_slot, cursor_x, cursor_y,
-           energy_meter, gb7e, sound_request_count, (unsigned long)projected_random_state,
+           energy_meter, gb7e, sound_request_count, (unsigned long)cc_rand_state(),
            b437a[0], b437a[1], b437a[2], b437a[3], b437a[4], b437a[5]);
     if (picture) {
         char visible[65], rows[65], dac[65];
@@ -40,8 +129,176 @@ static void observe(const char *event, unsigned value, int picture)
     puts("}");
 }
 
+static void advance_to(unsigned tick)
+{
+    if (timer_ticks > tick) {
+        fprintf(stderr, "clock boundary is in the past: %lu > %u\n", (unsigned long)timer_ticks, tick);
+        exit(3);
+    }
+    while (timer_ticks < tick)
+        timer_service_tick();
+}
+
+static void scan(unsigned value, unsigned ascii)
+{
+    if (value != 0xe0 && value != 0xe1) {
+        observe("irq", value, 1);
+        input_key_event((uint8_t)(value & 0x7f), value < 0x80, (uint8_t)ascii);
+    }
+}
+
+static const char *boundary_ahead(size_t skip)
+{
+    size_t i = clock_cursor;
+    for (; i < clock_count; ++i) {
+        if (strcmp(clock_samples[i].kind, "irq") != 0) {
+            if (skip == 0)
+                return clock_samples[i].kind;
+            --skip;
+        }
+    }
+    return "end";
+}
+
+static const char *next_boundary(void)
+{
+    return boundary_ahead(0);
+}
+
+static unsigned clock_point(const char *kind)
+{
+    while (clock_cursor < clock_count) {
+        const struct clock_sample *sample = &clock_samples[clock_cursor++];
+        if (strcmp(sample->kind, "irq") == 0) {
+            advance_to(sample->tick);
+            scan(sample->value & 0xffu, sample->value >> 8);
+            continue;
+        }
+        if (strcmp(sample->kind, "end") == 0) {
+            advance_to(sample->tick);
+            observe("limit", 0, 0);
+            close_memory_saves();
+            exit(0);
+        }
+        if (strcmp(sample->kind, kind) != 0) {
+            fprintf(stderr, "clock boundary %zu: core %s, DOS %s at %u\n",
+                    clock_cursor, kind, sample->kind, sample->tick);
+            exit(3);
+        }
+        advance_to(sample->tick);
+        idle_polls = 0;
+        return sample->value;
+    }
+    fprintf(stderr, "clock tape ended before %s\n", kind);
+    exit(3);
+}
+
+static void expect_value(const char *kind, unsigned actual, unsigned expected)
+{
+    if (actual != expected) {
+        fprintf(stderr, "clock boundary %zu: %s core %u, DOS %u\n",
+                clock_cursor, kind, actual, expected);
+        exit(3);
+    }
+}
+
+static void observe_load(bool complete, dos_uint value)
+{
+    const char *kind = complete ? "load_done" : "load";
+    expect_value(kind, value, clock_point(kind));
+}
+
+static void observe_drain(bool consumed, dos_uint word)
+{
+    if (consumed) {
+        if (clock_samples)
+            expect_value("drain", word, clock_point("drain"));
+        observe("drain", word, 1);
+    } else if (clock_samples && strcmp(next_boundary(), "key_ready") == 0
+               && strcmp(boundary_ahead(1), "drain") == 0) {
+        clock_point("key_ready");
+    }
+}
+
+void __wrap_timer_deadline_arm(dos_int ticks)
+{
+    if (clock_samples)
+        expect_value("arm", (unsigned)(dos_uint)ticks, clock_point("arm"));
+    __real_timer_deadline_arm(ticks);
+}
+
+void __wrap_timer_wait_ticks(dos_int ticks)
+{
+    if (clock_samples) {
+        expect_value("delay", (unsigned)(dos_uint)ticks, clock_point("delay"));
+        wait_done = "delay_done";
+    }
+    __real_timer_wait_ticks(ticks);
+}
+
+void __wrap_timer_deadline_wait(void)
+{
+    if (clock_samples) {
+        clock_point("wait");
+        wait_done = "wait_done";
+    }
+    __real_timer_deadline_wait();
+}
+
+static void clock_wait(dos_ulong deadline)
+{
+    clock_point(wait_done);
+    expect_value(wait_done, deadline, timer_ticks);
+}
+
+dos_int __wrap_timer_deadline_reached(void)
+{
+    if (!clock_samples)
+        return __real_timer_deadline_reached();
+    const char *next = next_boundary();
+    if (strcmp(next, "deadline_due") == 0 || strcmp(next, "end") == 0) {
+        clock_point("deadline_due");
+        expect_value("deadline_due", gc0d0, timer_ticks);
+    } else if (++idle_polls > 1024) {
+        fprintf(stderr, "clock poll stalled before DOS boundary %s\n", next);
+        exit(3);
+    }
+    return timer_ticks >= gc0d0;
+}
+
+dos_ulong __wrap_timer_poll_until(dos_ulong target)
+{
+    if (!clock_samples)
+        return __real_timer_poll_until(target);
+    expect_value("intro_due", target, clock_point("intro_due"));
+    return timer_ticks;
+}
+
+bool __wrap_input_action_held(game_action action)
+{
+    if (!clock_samples)
+        return __real_input_action_held(action);
+    unsigned expected = clock_point("action");
+    bool held = __real_input_action_held(action);
+    expect_value("action", ((unsigned)action << 1) | (unsigned)held, expected);
+    return held;
+}
+
+dos_int __wrap_keyboard_poll_nonblocking(void)
+{
+    if (clock_samples && strcmp(next_boundary(), "key_ready") == 0) {
+        unsigned word = clock_point("key_ready");
+        dos_int key = __real_keyboard_poll_nonblocking();
+        expect_value("key_ready", (unsigned)key, (word & 0xffu) ? word & 0xffu : 0x100u | (word >> 8));
+        return key;
+    }
+    return __real_keyboard_poll_nonblocking();
+}
+
 void __wrap_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h)
 {
+    if (clock_samples)
+        clock_point("box");
     __real_gfx_box(x, y, w, h);
     observe("box", 0, 1);
 }
@@ -49,6 +306,8 @@ void __wrap_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h)
 void __wrap_video_load_palette(const uint8_t *palette)
 {
     char dac[65];
+    if (clock_samples)
+        clock_point("palette");
     __real_video_load_palette(palette);
     sha256_hex(gfx_dac, sizeof gfx_dac, dac);
     printf("{\"event\":\"palette\",\"tick\":%lu,\"dac\":\"%s\"}\n",
@@ -57,6 +316,14 @@ void __wrap_video_load_palette(const uint8_t *palette)
 
 dos_int __wrap_keyboard_read_blocking_hotkeys(void)
 {
+    if (clock_samples) {
+        clock_point("key_wait");
+        clock_point("read");
+        if (__real_keyboard_poll_nonblocking() == 0) {
+            fputs("DOS read completed with an empty core FIFO\n", stderr);
+            exit(3);
+        }
+    }
     dos_int key = __real_keyboard_read_blocking_hotkeys();
     observe("read", (unsigned)key, 1);
     return key;
@@ -70,26 +337,33 @@ dos_ulong __wrap_dosio_bios_ticks(void)
 void __wrap_cc_srand(dos_uint value)
 {
     __real_cc_srand(value);
-    projected_random_state = value;
     observe("seed", value, 0);
 }
 
 dos_int __wrap_cc_rand(void)
 {
     dos_int value = __real_cc_rand();
-    projected_random_state = projected_random_state * 0x015A4E35u + 1u;
     observe("random", (unsigned)value, 0);
     return value;
 }
 
-void __wrap_stream_control_block_arm(dos_int cue)
+static void observe_sound_request(dos_int cue)
 {
     observe("sound", (unsigned)cue, 0);
-    __real_stream_control_block_arm(cue);
+}
+
+static void observe_ray(int16_t x, int16_t y, uint8_t index, uint8_t hit)
+{
+    printf("{\"event\":\"ray_pixel\",\"tick\":%lu,\"ray_x\":%d,\"ray_y\":%d,\"value\":%u}\n"
+           "{\"event\":\"ray_hit\",\"tick\":%lu,\"ray_x\":%d,\"ray_y\":%d,\"value\":%u}\n",
+           (unsigned long)timer_ticks, x, y, (unsigned)index,
+           (unsigned long)timer_ticks, x, y, (unsigned)hit);
 }
 
 void __wrap_slot_table_save(void)
 {
+    if (clock_samples)
+        clock_point("save");
     observe("save", 0, 0);
     __real_slot_table_save();
 }
@@ -105,40 +379,76 @@ static void read_tape(void)
 static void tick(void)
 {
     while (have_input && next_tick <= timer_ticks) {
-        if (next_scan != 0xe0 && next_scan != 0xe1) {
-            observe("irq", next_scan, 1);
-            input_key_event((uint8_t)(next_scan & 0x7f), next_scan < 0x80, (uint8_t)next_ascii);
-        }
+        scan(next_scan, next_ascii);
         read_tape();
     }
     if (timer_ticks >= end_tick) {
         observe("limit", 0, 0);
         fclose(tape);
+        close_memory_saves();
         exit(have_input ? 2 : 0);
     }
 }
 
+static int read_clock(void)
+{
+    static const size_t capacity = 32768;
+    clock_samples = calloc(capacity, sizeof *clock_samples);
+    if (!clock_samples)
+        return 0;
+    while (clock_count < capacity) {
+        struct clock_sample *entry = &clock_samples[clock_count];
+        int fields = fscanf(tape, "%19s %u %u", entry->kind, &entry->tick, &entry->value);
+        if (fields == EOF)
+            return clock_count > 0;
+        if (fields != 3 || (clock_count && entry->tick < clock_samples[clock_count - 1].tick))
+            return 0;
+        ++clock_count;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 6) {
-        fputs("usage: observe_core ASSETS SAVES TAPE END_TICK SEED\n", stderr);
+    if (argc < 6 || argc > 8) {
+        fputs("usage: observe_core ASSETS SAVES TAPE END_TICK SEED [--clock] [--memory-saves]\n", stderr);
         return 2;
+    }
+    bool use_clock = false;
+    for (int i = 6; i < argc; ++i) {
+        if (strcmp(argv[i], "--clock") == 0)
+            use_clock = true;
+        else if (strcmp(argv[i], "--memory-saves") == 0)
+            open_memory_saves(argv[2]);
+        else
+            return 2;
     }
     tape = fopen(argv[3], "r");
     if (tape == NULL)
         return 2;
     end_tick = (unsigned)strtoul(argv[4], NULL, 10);
     seed = (dos_ulong)strtoul(argv[5], NULL, 10);
-    read_tape();
+    if (use_clock) {
+        if (!read_clock())
+            return 2;
+        timer_set_wait_driver(clock_wait);
+        resource_set_load_observer(observe_load);
+    } else {
+        read_tape();
+        timer_set_tick_observer(tick);
+    }
 
     char *game_args[] = {argv[0], "-V", "-SI", NULL};
     startup_set_args(3, game_args);
     resource_set_asset_dir(argv[1]);
     resource_set_save_dir(argv[2]);
     timer_service_set_manual(true);
-    timer_set_tick_observer(tick);
+    sound_set_request_observer(observe_sound_request);
+    raycast_set_sample_observer(observe_ray);
+    input_set_drain_observer(observe_drain);
     game_main();
     observe("returned", 0, 0);
     fclose(tape);
-    return have_input ? 2 : 0;
+    close_memory_saves();
+    return have_input || (clock_samples && clock_cursor != clock_count) ? 2 : 0;
 }

@@ -47,6 +47,7 @@ void cc_setmem(void *dst, dos_uint n, dos_char val);
  * first-5-values-for-seed-1 sequence this must reproduce exactly. */
 dos_int cc_rand(void);
 void cc_srand(dos_uint seed);
+dos_ulong cc_rand_state(void);
 #define rand cc_rand
 #define srand cc_srand
 

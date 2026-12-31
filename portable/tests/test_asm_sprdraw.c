@@ -43,10 +43,9 @@ static void set_permissive_clip(void)
     g94 = -1; g96 = 500; g98 = -1; g9a = 500;
 }
 
-/* Frame bank: room for a few frames, each SPRITE_FRAME_STRIDE apart, with
- * a full 0x23-byte 1x1 VGA bitmap (16-byte colour table + header + one
- * packed data byte) at +SPRITE_FRAME_HEADER within each frame slot. */
-static dos_char g_frame_bank[4 * SPRITE_FRAME_STRIDE + 0x23];
+/* The redraw tests use frames 0 through 4 and the wraparound frame 0x17.
+ * Each slot fits a 0x23-byte 1x1 VGA bitmap after its frame header. */
+static dos_char g_frame_bank[(SPRITE_ANIM_FRAME_MAX + 1) * SPRITE_FRAME_STRIDE];
 
 static void make_frame_bitmap(dos_uchar frame, dos_uchar marker)
 {

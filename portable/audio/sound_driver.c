@@ -1418,8 +1418,17 @@ static void pit_channel2_set_divisor(dos_int ax)
  * after boot/reset always passes. Callers: ~15 src/*.C files (BOARD.C,
  * GAME.C, HITTEST.C, INTRO.C, LEVEL.C, PUZZLE.C, ROUNDEND.C, ...); also
  * asm/SPRITES.ASM's bytecode interpreter (ASM-to-ASM). */
+static sound_request_observer_fn s_request_observer;
+
+void sound_set_request_observer(sound_request_observer_fn observer)
+{
+    s_request_observer = observer;
+}
+
 void stream_control_block_arm(dos_int n)
 {
+    if (s_request_observer)
+        s_request_observer(n);
     if (sound_enabled == 0)
         return;
     if ((dos_uint)n > (dos_uint)mus_arg)

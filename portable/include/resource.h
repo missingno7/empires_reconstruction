@@ -50,6 +50,9 @@ int resource_archive_open(int dir);
  * display_mode == 5.  Returns the historical 16-bit `s` (decoded length as
  * computed by the original, including its `(int)o2 - (int)o1` truncation). */
 dos_int resource_load_record(dos_uint packed);
+/* Observe archive I/O before loading and after decoding a complete record. */
+typedef void (*resource_load_observer_fn)(bool complete, dos_uint value);
+void resource_set_load_observer(resource_load_observer_fn observer);
 
 /* Wrappers.  _alloc mallocs n bytes and copies; on allocation failure it
  * reports through the failure handler and exits.  _into copies n bytes to q. */
@@ -64,6 +67,18 @@ void resource_load_record_into(dos_uint packed, uint8_t *q);
  * retried). */
 void resource_set_save_dir(const char *dir);
 int  resource_file_write_record(dos_uint index, const void *data);
+
+/* Original record payloads, with no archive header. Load returns a view
+ * valid until the next storage call, or NULL for a missing record. Store
+ * receives a borrowed view for the duration of the call and returns 0 on
+ * success. Pass NULL to use the standard file overlays. Set before opening
+ * the first archive. */
+typedef struct {
+    void *context;
+    const uint8_t *(*load)(void *context, dos_uint index, size_t *size);
+    int (*store)(void *context, dos_uint index, const uint8_t *bytes, size_t size);
+} resource_save_storage;
+void resource_set_save_storage(const resource_save_storage *storage);
 
 /* Raw access used by tests and tools: returns a pointer into the archive's
  * in-memory image for record `index` of directory `dir` and its length

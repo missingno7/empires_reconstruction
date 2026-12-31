@@ -13,10 +13,13 @@ FIELDS = {
     "palette": ("tick", "dac"),
     "box": ("tick", "visible", "rows", "dac", "node", "x", "y", "slot", "energy", "tool", "artifacts"),
     "read": ("tick", "value", "visible", "rows", "dac"),
+    "drain": ("tick", "value", "visible", "rows", "dac"),
     "irq": ("tick", "value", "visible", "rows", "dac"),
     "seed": ("tick", "random_state"),
     "random": ("tick", "value", "random_state"),
     "sound": ("tick", "value", "sound_pending"),
+    "ray_pixel": ("tick", "ray_x", "ray_y", "value"),
+    "ray_hit": ("tick", "ray_x", "ray_y", "value"),
     "save": ("tick", "node", "x", "y", "slot", "energy", "tool", "artifacts"),
 }
 
@@ -49,13 +52,46 @@ def compare(original, candidate, kinds, fields):
     return {"matched": len(dos)}
 
 
-def run(exe, assets, work, original, original_save=None):
+def clock_tape(original, boundaries, finite_capture):
+    observed = {"palette", "box", "irq", "read", "drain", "save"}
+    first_palette = next(e["ms"] for e in original if e["event"] == "palette")
+    merged = sorted([*boundaries, *(e for e in original if e["event"] in observed)],
+                    key=lambda e: e["ms"])
+    for event in merged:
+        kind = event["event"]
+        if kind in {"load_alloc", "load_into"}:
+            continue
+        # DOS installs the VGA overlay from record 2. C17 already contains
+        # those primitives. The first palette still anchors that elapsed time.
+        if kind in {"load", "load_done"} and event["ms"] < first_palette:
+            continue
+        value = 0
+        if kind == "irq":
+            value = event["value"] | (ASCII.get(event["value"], 0) << 8)
+        elif kind in {"delay", "arm", "load"}:
+            value = event["arg"] & 0xFFFF
+        elif kind == "intro_due":
+            value = event["target"]
+        elif kind in {"key_ready", "load_done", "drain"}:
+            value = event["value"]
+        elif kind == "action":
+            value = (event["action"] << 1) | event["held"]
+        yield f'{kind} {event["tick"]} {value}\n'
+    if finite_capture:
+        yield f'end {merged[-1]["tick"]} 0\n'
+
+
+def run(exe, assets, work, original, original_save=None, *, clock=None,
+        memory_saves=False, finite_capture=False):
     work.mkdir()
-    tape = work / "irq.txt"
-    tape.write_text("".join(
-        f'{event["tick"]} {event["value"]} {ASCII.get(event["value"], 0)}\n'
-        for event in original if event["event"] == "irq"
-    ))
+    tape = work / "tape.txt"
+    if clock is None:
+        tape.write_text("".join(
+            f'{event["tick"]} {event["value"]} {ASCII.get(event["value"], 0)}\n'
+            for event in original if event["event"] == "irq"
+        ))
+    else:
+        tape.write_text("".join(clock_tape(original, clock, finite_capture)))
     if original_save:
         for index in (61, 62):
             (work / f"AE000_{index:03d}.rec").write_bytes(archive_record(original_save, index)[2:])
@@ -65,12 +101,17 @@ def run(exe, assets, work, original, original_save=None):
     env = os.environ.copy()
     for name in ("EMPIRES_TRACE", "EMPIRES_NOSOUND"):
         env.pop(name, None)
-    with trace.open("wb") as stream, (work / "host.log").open("wb") as log:
-        subprocess.run(
-            [str(exe), str(assets), str(work), str(tape), stop, str(seed)],
-            cwd=work, stdout=stream, stderr=log, env=env, timeout=30, check=True,
-        )
-    return events(trace)
+    log_path = work / "host.log"
+    command = [str(exe), str(assets), str(work), str(tape), stop, str(seed)]
+    if clock is not None:
+        command.append("--clock")
+    if memory_saves:
+        command.append("--memory-saves")
+    with trace.open("wb") as stream, log_path.open("wb") as log:
+        result = subprocess.run(command, cwd=work, stdout=stream, stderr=log, env=env, timeout=30)
+    if result.returncode not in {0, 3}:
+        result.check_returncode()
+    return events(trace), log_path.read_text().strip() if result.returncode else None
 
 
 def main():
@@ -79,15 +120,23 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--assets", default=Path("assets"), type=Path)
+    parser.add_argument("--clock", action="store_true", help="replay the original clock boundaries")
+    parser.add_argument("--memory-saves", action="store_true", help="use the byte storage interface")
+    parser.add_argument("--segment", action="store_true", help="compare one bounded recording")
     args = parser.parse_args()
     out = new_recording_dir(args.out)
     result = {}
     original_save = args.original / "fresh" / "AE000.DAT"
-    for name in ("fresh", "resume"):
-        original = events(args.original / name / "events.jsonl")
-        candidate = run(
+    stages = {"segment": args.original} if args.segment else {
+        "fresh": args.original / "fresh", "resume": args.original / "resume",
+    }
+    for name, reference in stages.items():
+        original = events(reference / "events.jsonl")
+        clock = events(reference / "clock.jsonl") if args.clock else None
+        candidate, driver_error = run(
             args.candidate.resolve(), args.assets.resolve(), out / name, original,
-            original_save if name == "resume" else None,
+            original_save if name == "resume" else None, clock=clock, memory_saves=args.memory_saves,
+            finite_capture=name != "fresh",
         )
         report = {"sequence": compare(original, candidate, FIELDS.keys(), FIELDS)}
         for kind in FIELDS:
@@ -96,6 +145,8 @@ def main():
             original, candidate, {"box"}, {"box": ("visible", "rows", "dac")},
         )
         report["read_keys"] = compare(original, candidate, {"read"}, {"read": ("value",)})
+        if driver_error is not None:
+            report["driver_error"] = driver_error
         if name == "fresh":
             records = {}
             for index in (61, 62):
@@ -110,8 +161,9 @@ def main():
         result[name] = report
     (out / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
-    return int(any("matched" not in report["sequence"] for report in result.values())
-               or any(not record["equal"] for record in result["fresh"]["save_records"].values()))
+    return int(any("matched" not in report["sequence"] or "driver_error" in report
+                   for report in result.values())
+               or any(not record["equal"] for record in result.get("fresh", {}).get("save_records", {}).values()))
 
 
 if __name__ == "__main__":

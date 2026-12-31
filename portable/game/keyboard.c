@@ -264,6 +264,18 @@ bool keyboard_peek_ascii(uint8_t wanted)
     return fifo_peek(&ascii, &scan) && ascii == wanted;
 }
 
+bool input_action_held(game_action action)
+{
+    switch (action) {
+    case INPUT_UP:          return key_up_held != 0;
+    case INPUT_RIGHT:       return key_up_right_held != 0;
+    case INPUT_LEFT:        return key_up_left_held != 0;
+    case INPUT_DOWN:        return gb6a != 0;
+    case INPUT_UP_RELEASED: return key_up_released != 0;
+    }
+    return false;
+}
+
 /* ---- F_6B4A: keyboard_poll_nonblocking ----
  * "mov ah,1 / int 16h / jz L_none" tests the BIOS's ZF (no key ready)
  * without consuming; same AL/AH-to-return-value shuffle as F_6B1A
@@ -283,11 +295,24 @@ dos_int keyboard_poll_nonblocking(void)
 }
 
 /* ---- F_6B66: keyboard_buffer_drain ---- */
+static input_drain_observer_fn drain_observer;
+
+void input_set_drain_observer(input_drain_observer_fn observer)
+{
+    drain_observer = observer;
+}
+
 void keyboard_buffer_drain(void)
 {
     uint8_t ascii, scan;
 
-    while (keyboard_poll_nonblocking()) {
+    for (;;) {
+        if (drain_observer)
+            drain_observer(false, 0);
+        if (!keyboard_poll_nonblocking())
+            break;
         fifo_pop(&ascii, &scan);
+        if (drain_observer)
+            drain_observer(true, (dos_uint)(((unsigned)scan << 8) | ascii));
     }
 }

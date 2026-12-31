@@ -141,7 +141,7 @@ void intro_animate_step(struct E *ev, dos_int step, dos_char **q, dos_int *idx,
     dos_int oh;                             /* bp-02 */
     dos_int s, x;                           /* si, di */
 
-    if (*when > timer_poll()) return;   /* busy-poll site: see timer_poll() */
+    if (*when > timer_poll_until(*when)) return;
     s = (*idx)++;
     cmd = ev[s].f0;
     x = ev[s].f2 + dx0;

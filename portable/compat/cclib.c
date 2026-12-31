@@ -51,6 +51,11 @@ void cc_srand(dos_uint seed)
     s_rand_state = seed;
 }
 
+dos_ulong cc_rand_state(void)
+{
+    return s_rand_state;
+}
+
 /* ---- itoa/ltoa/ultoa ---------------------------------------------------
  * Turbo C's non-ANSI itoa/ltoa/ultoa: lowercase digits for radix > 10;
  * '-' prefix only for itoa/ltoa's SIGNED negative value in radix 10 (every

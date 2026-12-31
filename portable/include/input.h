@@ -41,6 +41,18 @@ void    keyboard_buffer_drain(void);
 /* Peek for a portable shortcut without counting a game input request. */
 bool keyboard_peek_ascii(uint8_t wanted);
 
+typedef enum {
+    INPUT_UP,
+    INPUT_RIGHT,
+    INPUT_LEFT,
+    INPUT_DOWN,
+    INPUT_UP_RELEASED
+} game_action;
+bool input_action_held(game_action action);
+/* Observe drain requests and their consumed BIOS words. */
+typedef void (*input_drain_observer_fn)(bool consumed, dos_uint bios_word);
+void input_set_drain_observer(input_drain_observer_fn observer);
+
 /* ---- fed by the platform (main thread) ---- */
 /* One make/break event.  scancode = IBM set-1 code (0x01..0x58, no E0/E1
  * prefix: extended keys are delivered as their base code, e.g. arrows as

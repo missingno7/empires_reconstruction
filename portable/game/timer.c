@@ -37,9 +37,11 @@ static bool s_manual = false;
 static int s_sound_service_enabled = -1;
 static timer_tick_observer_fn s_observer;
 static timer_frame_observer_fn s_frame_observer;
+static timer_wait_driver_fn s_wait_driver;
 
 void timer_set_tick_observer(timer_tick_observer_fn fn) { s_observer = fn; }
 void timer_set_frame_observer(timer_frame_observer_fn fn) { s_frame_observer = fn; }
+void timer_set_wait_driver(timer_wait_driver_fn fn) { s_wait_driver = fn; }
 
 void timer_service_tick(void)
 {
@@ -59,6 +61,26 @@ dos_ulong timer_poll(void)
     return timer_ticks;
 }
 
+dos_ulong timer_poll_until(dos_ulong target)
+{
+    (void)target;
+    return timer_poll();
+}
+
+static void wait_until(dos_ulong deadline)
+{
+    if (s_wait_driver) {
+        s_wait_driver(deadline);
+        return;
+    }
+    while (timer_ticks < deadline) {
+        if (s_manual)
+            timer_service_tick();
+        else
+            timer_platform_wait_tick();
+    }
+}
+
 /* F_6C26: t = n + timer_ticks.  n is a signed 16-bit int (dos_int); the
  * historical codegen sign-extends it with `cwd` before the 32-bit add
  * (tc20-codegen rule 5), so the cast chain below goes dos_int -> dos_long
@@ -68,13 +90,7 @@ dos_ulong timer_poll(void)
  * same literal-unsigned-compare rule applied to the deadline helpers. */
 void timer_wait_ticks(dos_int n)
 {
-    dos_ulong t = (dos_ulong)(dos_long)n + timer_ticks;
-    while (timer_ticks < t) {
-        if (s_manual)
-            timer_service_tick();
-        else
-            timer_platform_wait_tick();
-    }
+    wait_until((dos_ulong)(dos_long)n + timer_ticks);
 }
 
 /* F_6C57: gc0d0 = n + timer_ticks, same sign-extension as timer_wait_ticks. */
@@ -96,12 +112,7 @@ void timer_deadline_wait(void)
     /* Frame boundary for the presenter (frame interpolation): everything
      * the game wanted on screen for this deadline window has been drawn. */
     timer_frame_boundary(gc0d0);
-    while (timer_ticks < gc0d0) {
-        if (s_manual)
-            timer_service_tick();
-        else
-            timer_platform_wait_tick();
-    }
+    wait_until(gc0d0);
 }
 
 /* F_6C87: `if (timer_ticks < gc0d0) return 0; return 1;` -- both sides

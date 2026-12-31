@@ -139,7 +139,7 @@ dos_int turn_loop_run(void)
         lastobj = obj;
         if (*g40d0 != 0) animated_tile_tick();
         if (raycast_trail_active != 0) board_unit_script_trigger();
-        if (key_up_held != 0 && g722 != 0) {
+        if (input_action_held(INPUT_UP) && g722 != 0) {
             for (obj = 0; obj < g722; obj++) {
                 if (w8bf4[obj] - 2 <= cursor_y && w8bf4[obj] + 2 >= cursor_y &&
                     w8bea[obj] <= cursor_x && w8bea[obj] + 0x10 >= cursor_x) {
@@ -171,10 +171,10 @@ scanned:
         board_update_moving_records();
         if (*record_table_root != 0) draw_queue_render();
         if (*icon_record_list_ptr != 0) icon_list_animate_draw();
-        if (key_up_right_held != 0) {
+        if (input_action_held(INPUT_RIGHT)) {
             EMPIRES_TRACE("turn: right held x=%d cur=(%d,%d) coll=%d", x, cursor_x, cursor_y,
                           board_collision_span_or(cursor_x + 0x21, cursor_y + 1, 0x27));
-            if (x == 0 || key_up_held == 0) {
+            if (x == 0 || !input_action_held(INPUT_UP)) {
                 x = 0;
                 cursor_facing_left = x;
                 if ((board_collision_span_or(cursor_x + 0x21, cursor_y + 1, 0x27) & 7) == 0) {
@@ -185,8 +185,8 @@ scanned:
                     }
                 }
             }
-        } else if (key_up_left_held != 0) {
-            if (x == 0 || key_up_held == 0) {
+        } else if (input_action_held(INPUT_LEFT)) {
+            if (x == 0 || !input_action_held(INPUT_UP)) {
                 cursor_facing_left = 1;
                 x = 0;
                 if ((board_collision_span_or(cursor_x, cursor_y + 1, 0x27) & 7) == 0) {
@@ -198,7 +198,7 @@ scanned:
                 }
             }
         }
-        if (key_up_held != 0 && (board_collision_span_or(cursor_x + 0x10 - (cursor_facing_left << 2), cursor_y + 1, 0x27) & 0x80) != 0) {
+        if (input_action_held(INPUT_UP) && (board_collision_span_or(cursor_x + 0x10 - (cursor_facing_left << 2), cursor_y + 1, 0x27) & 0x80) != 0) {
                 if (x == 0) {
                     if (cursor_x % 8 == 0) {
                         if ((board_collision_span_or(cursor_x + 0x14, cursor_y + 1, 0x1d) & 0x80) != 0)
@@ -217,7 +217,7 @@ scanned:
                 g734 = 8;
                 g730 = 0;
                 g72e = x + 0x13;
-        } else if (gb6a != 0 && x != 0) {
+        } else if (input_action_held(INPUT_DOWN) && x != 0) {
             if ((shadow_bitmap_hit_test(cursor_x + 0xf, cursor_y + 0x26, 2) & 0x80) != 0) {
                 cursor_y += 4;
                 if (++x > 2) x = 1;
@@ -266,7 +266,7 @@ scanned:
                 } else goto fell;
                 goto moved;
             }
-            if (key_up_held != 0 && key_up_released != 0) {
+            if (input_action_held(INPUT_UP) && input_action_held(INPUT_UP_RELEASED)) {
                 if ((shadow_bitmap_hit_test(cursor_x + 8, cursor_y - 1, 9) & 7) == 0) {
                     key_up_released = 0;
                     g730 = 5;

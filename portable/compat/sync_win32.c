@@ -91,8 +91,13 @@ void sync_sleep_ns(uint64_t ns)
      * coarse for a 4.2 ms tick.  Use a high-resolution waitable timer
      * (Windows 10 1803+); fall back to Sleep() when it is unavailable.  The
      * tick thread still spins the last fraction of a millisecond itself. */
+#ifdef _MSC_VER
     static __declspec(thread) HANDLE timer;
     static __declspec(thread) int timer_tried;
+#else
+    static _Thread_local HANDLE timer;
+    static _Thread_local int timer_tried;
+#endif
     if (ns == 0) {
         SwitchToThread();
         return;

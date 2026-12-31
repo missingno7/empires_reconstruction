@@ -23,15 +23,15 @@
  * call -- no behavioural effect. */
 static void actor_copy_rect(dos_uint idx, dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
 {
-    gfx_tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
+    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
     gfx_copy_rect(x, y, bitmap, flip);
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
 }
 static void actor_vline(dos_uint idx, dos_int x, dos_int y, dos_int n)
 {
-    gfx_tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
+    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_ACTOR(idx);
     gfx_vline(x, y, n);
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
 }
 
 #ifdef _MSC_VER
@@ -46,7 +46,7 @@ static void actor_vline(dos_uint idx, dos_int x, dos_int y, dos_int n)
 
 static const uint8_t *actor_record_bitmap(const struct actor_record *rec)
 {
-    return (const uint8_t *)resource_ptr_table[rec->sprite_frame];
+    return (const uint8_t *)game_active_session()->board.actor_bitmaps[rec->sprite_frame];
 }
 
 /* ---- F_4AA8: play_window_wipe_clipped -------------------------------
@@ -88,18 +88,19 @@ void play_window_wipe_clipped(dos_int x1, dos_int y1, dos_int w, dos_int h)
  */
 void sprite_table_wipe_active(void)
 {
-    dos_uint count = actor_record_table[0];
+    struct board_state *board = &game_active_session()->board;
+    dos_uint count = board->actors.bytes[0];
     dos_uint i;
 
     for (i = 0; i < count; i++) {
-        struct actor_record *rec = (struct actor_record *)&actor_state_table[i];
+        struct actor_record *rec = (struct actor_record *)&board->actors.table.entries[i];
 
-        if ((dos_int)rec->board_id != board_record_index) continue; /* wa_next */
+        if ((dos_int)rec->board_id != board->room_index) continue; /* wa_next */
         if (rec->active == 1) continue;                              /* wa_next */
 
         play_window_wipe_clipped(rec->x, rec->y,
-                                  tile_width_table[rec->sprite_frame],
-                                  tile_height_table[rec->sprite_frame]);
+                                  board->tile_widths[rec->sprite_frame],
+                                  board->tile_heights[rec->sprite_frame]);
     }
 }
 
@@ -110,20 +111,20 @@ void sprite_table_wipe_active(void)
  */
 void board_actors_draw(dos_int y0)
 {
-    dos_uint count = actor_record_table[0];
+    dos_uint count = game_active_session()->board.actors.bytes[0];
     dos_uint i;
 
     gfx_color_select(0x0F);
 
     for (i = 0; i < count; i++) {
-        struct actor_record *rec = (struct actor_record *)&actor_state_table[i];
+        struct actor_record *rec = (struct actor_record *)&game_active_session()->board.actors.table.entries[i];
 
-        if ((dos_int)rec->board_id != board_record_index) continue; /* skip_record */
+        if ((dos_int)rec->board_id != game_active_session()->board.room_index) continue; /* skip_record */
         if (rec->active == 1) continue;                              /* skip_record */
 
         if (!actor_record_bitmap(rec))
             EMPIRES_TRACE("board_actors_draw: record %u frame %u has no bitmap (board %d)",
-                          (unsigned)i, (unsigned)rec->sprite_frame, (int)board_record_index);
+                          (unsigned)i, (unsigned)rec->sprite_frame, (int)game_active_session()->board.room_index);
         actor_copy_rect(i, rec->x, (dos_int)(y0 + rec->y),
                         actor_record_bitmap(rec), rec->dir_flip);
 
@@ -166,7 +167,7 @@ void board_actors_draw(dos_int y0)
  * (matches the ASM exactly). */
 static void sprite_script_skip_bytes(dos_uint *si)
 {
-    dos_uchar idx = SPRITE_SCRIPT_BASE[*si]; *si = (dos_uint)(*si + 1); /* lodsb */
+    dos_uchar idx = game_active_session()->board.actors.bytes[*si]; *si = (dos_uint)(*si + 1); /* lodsb */
     dos_uchar len = b740[0x0782 - 0x0740 + idx];                       /* mov bl,[bx+782h] */
     *si = (dos_uint)(*si + len);                                        /* add si,bx */
 }
@@ -176,17 +177,18 @@ static void sprite_script_skip_bytes(dos_uint *si)
  * report), test against `mask`. */
 static dos_uchar sprite_script_test_class_bit(dos_uint *si, dos_uchar mask)
 {
-    dos_int word_lo = SPRITE_SCRIPT_BASE[*si];
-    dos_int word_hi = SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)];
+    struct board_state *board = &game_active_session()->board;
+    dos_int word_lo = board->actors.bytes[*si];
+    dos_int word_hi = board->actors.bytes[(dos_uint)(*si + 1)];
     dos_uint operand = (dos_uint)(word_lo | (word_hi << 8));            /* lodsw */
     *si = (dos_uint)(*si + 2);
-    return (dos_uchar)(b4374[operand] & mask);
+    return (dos_uchar)(((const uint8_t *)&board->layout)[operand] & mask);
 }
 
 /* Shared body of the four cursor-position test opcodes (23..26). */
 static dos_uchar sprite_script_fetch_byte_operand(dos_uint *si)
 {
-    dos_uchar b = SPRITE_SCRIPT_BASE[*si];
+    dos_uchar b = game_active_session()->board.actors.bytes[*si];
     *si = (dos_uint)(*si + 1);
     return b;
 }
@@ -196,11 +198,12 @@ static dos_uchar sprite_script_fetch_byte_operand(dos_uint *si)
  * fall through (no skip) exactly when the decrement hits zero. */
 static void sprite_script_countdown(dos_uint *si, dos_uint *timer)
 {
-    dos_int skip_len = (dos_int)(dos_uint)(SPRITE_SCRIPT_BASE[*si] | (SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)] << 8));
+    struct board_state *board = &game_active_session()->board;
+    dos_int skip_len = (dos_int)(dos_uint)(board->actors.bytes[*si] | (board->actors.bytes[(dos_uint)(*si + 1)] << 8));
     dos_int reload_val;
     dos_uint newval;
     *si = (dos_uint)(*si + 2);
-    reload_val = (dos_int)(dos_uint)(SPRITE_SCRIPT_BASE[*si] | (SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)] << 8));
+    reload_val = (dos_int)(dos_uint)(board->actors.bytes[*si] | (board->actors.bytes[(dos_uint)(*si + 1)] << 8));
     *si = (dos_uint)(*si + 2);
 
     newval = (dos_uint)(*timer - 1);
@@ -246,7 +249,7 @@ static enum sprite_script_control op_set_pc(struct actor_record *rec, dos_uint *
 
 static enum sprite_script_control op_add_offset(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_int rel = (dos_int)(dos_uint)(SPRITE_SCRIPT_BASE[*si] | (SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)] << 8));
+    dos_int rel = (dos_int)(dos_uint)(game_active_session()->board.actors.bytes[*si] | (game_active_session()->board.actors.bytes[(dos_uint)(*si + 1)] << 8));
     (void)rec; (void)idx;
     *si = (dos_uint)(*si + 2 + rel);
     return SS_CONTINUE;
@@ -254,7 +257,7 @@ static enum sprite_script_control op_add_offset(struct actor_record *rec, dos_ui
 
 static enum sprite_script_control op_call(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_int rel = (dos_int)(dos_uint)(SPRITE_SCRIPT_BASE[*si] | (SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)] << 8));
+    dos_int rel = (dos_int)(dos_uint)(game_active_session()->board.actors.bytes[*si] | (game_active_session()->board.actors.bytes[(dos_uint)(*si + 1)] << 8));
     (void)idx;
     *si = (dos_uint)(*si + 2);
     rec->call_return_pc = *si;
@@ -309,7 +312,7 @@ static enum sprite_script_control sprite_script_set_flag(dos_uint *si, dos_uint 
     /* No historical bounds check either; actor_state_table has 12
      * elements -- an out-of-range target is UB here where the ASM would
      * just touch adjacent DGROUP bytes. Flagged in the port report. */
-    ((struct actor_record *)&actor_state_table[target])->rendered = dl;
+    ((struct actor_record *)&game_active_session()->board.actors.table.entries[target])->rendered = dl;
     return SS_CONTINUE;
 }
 static enum sprite_script_control op_set_flag1(struct actor_record *rec, dos_uint *si, dos_uint idx)
@@ -319,8 +322,8 @@ static enum sprite_script_control op_set_flag0(struct actor_record *rec, dos_uin
 
 static enum sprite_script_control op_set_limits(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_int word_lo = SPRITE_SCRIPT_BASE[*si];
-    dos_int word_hi = SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)];
+    dos_int word_lo = game_active_session()->board.actors.bytes[*si];
+    dos_int word_hi = game_active_session()->board.actors.bytes[(dos_uint)(*si + 1)];
     (void)idx;
     *si = (dos_uint)(*si + 2);
     rec->frame_limit_lo = (dos_uchar)word_lo;
@@ -339,8 +342,8 @@ static enum sprite_script_control op_set_velocity(struct actor_record *rec, dos_
 
 static enum sprite_script_control op_move_clamped(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_char dx_delta = (dos_char)SPRITE_SCRIPT_BASE[*si];   /* cbw sign-extends this byte */
-    dos_char dy_delta = (dos_char)SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)]; /* cbw sign-extends this byte */
+    dos_char dx_delta = (dos_char)game_active_session()->board.actors.bytes[*si];   /* cbw sign-extends this byte */
+    dos_char dy_delta = (dos_char)game_active_session()->board.actors.bytes[(dos_uint)(*si + 1)]; /* cbw sign-extends this byte */
     dos_uchar operand;
     dos_uchar candidate;
     (void)idx;
@@ -366,8 +369,8 @@ static enum sprite_script_control op_move_clamped(struct actor_record *rec, dos_
 
 static enum sprite_script_control op_set_position(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_int word_lo = SPRITE_SCRIPT_BASE[*si];
-    dos_int word_hi = SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)];
+    dos_int word_lo = game_active_session()->board.actors.bytes[*si];
+    dos_int word_hi = game_active_session()->board.actors.bytes[(dos_uint)(*si + 1)];
     dos_uchar operand;
     (void)idx;
     *si = (dos_uint)(*si + 2);
@@ -386,8 +389,9 @@ static enum sprite_script_control op_set_position(struct actor_record *rec, dos_
 
 static enum sprite_script_control op_set_position_and_frame(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
-    dos_int word_lo = SPRITE_SCRIPT_BASE[*si];
-    dos_int word_hi = SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)];
+    struct board_state *board = &game_active_session()->board;
+    dos_int word_lo = board->actors.bytes[*si];
+    dos_int word_hi = board->actors.bytes[(dos_uint)(*si + 1)];
     dos_int op2_lo, op2_hi;
     dos_uchar new_board;
     (void)idx;
@@ -395,14 +399,14 @@ static enum sprite_script_control op_set_position_and_frame(struct actor_record 
     rec->x = (dos_int)(word_lo * 2);
     rec->y = (dos_int)word_hi;
 
-    op2_lo = SPRITE_SCRIPT_BASE[*si];
-    op2_hi = SPRITE_SCRIPT_BASE[(dos_uint)(*si + 1)];
+    op2_lo = board->actors.bytes[*si];
+    op2_hi = board->actors.bytes[(dos_uint)(*si + 1)];
     *si = (dos_uint)(*si + 2);
     new_board = (dos_uchar)op2_hi;
     rec->board_id = new_board;
     rec->dir_flip = (dos_uchar)((op2_lo >> 7) & 1u);
 
-    if ((dos_int)new_board == board_record_index) { /* cmp bx,ds:[BFBAh] -- zero-extended byte vs the full word */
+    if ((dos_int)new_board == board->room_index) { /* cmp bx,ds:[BFBAh] -- zero-extended byte vs the full word */
         rec->sprite_frame = (dos_uchar)(op2_lo & 0x7Fu);
         if (rec->active != 1) {
             actor_copy_rect(idx, rec->x, rec->y, actor_record_bitmap(rec), rec->dir_flip);
@@ -444,7 +448,7 @@ static enum sprite_script_control op_test_cursor_x_le(struct actor_record *rec, 
     dos_uchar operand = sprite_script_fetch_byte_operand(si);
     dos_int val = (dos_int)(operand * 2);
     (void)rec; (void)idx;
-    if ((dos_int)cursor_x <= val) sprite_script_skip_bytes(si);
+    if ((dos_int)game_active_session()->player.x <= val) sprite_script_skip_bytes(si);
     return SS_CONTINUE;
 }
 static enum sprite_script_control op_test_cursor_x_ge(struct actor_record *rec, dos_uint *si, dos_uint idx)
@@ -452,21 +456,21 @@ static enum sprite_script_control op_test_cursor_x_ge(struct actor_record *rec, 
     dos_uchar operand = sprite_script_fetch_byte_operand(si);
     dos_uint val = (dos_uint)(operand * 2);
     (void)rec; (void)idx;
-    if ((dos_uint)cursor_x >= val) sprite_script_skip_bytes(si);
+    if ((dos_uint)game_active_session()->player.x >= val) sprite_script_skip_bytes(si);
     return SS_CONTINUE;
 }
 static enum sprite_script_control op_test_cursor_y_le(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
     dos_uchar operand = sprite_script_fetch_byte_operand(si);
     (void)rec; (void)idx;
-    if ((dos_int)cursor_y <= (dos_int)operand) sprite_script_skip_bytes(si);
+    if ((dos_int)game_active_session()->player.y <= (dos_int)operand) sprite_script_skip_bytes(si);
     return SS_CONTINUE;
 }
 static enum sprite_script_control op_test_cursor_y_ge(struct actor_record *rec, dos_uint *si, dos_uint idx)
 {
     dos_uchar operand = sprite_script_fetch_byte_operand(si);
     (void)rec; (void)idx;
-    if ((dos_uint)cursor_y >= (dos_uint)operand) sprite_script_skip_bytes(si);
+    if ((dos_uint)game_active_session()->player.y >= (dos_uint)operand) sprite_script_skip_bytes(si);
     return SS_CONTINUE;
 }
 
@@ -512,16 +516,17 @@ static const sprite_script_handler_fn sprite_script_dispatch[OP_RANDOM_SKIP] = {
 
 void sprite_script_frame_driver(struct game_session *game)
 {
-    dos_uint count = actor_record_table[0];
+    struct raycast_state *raycast = &game_active_session()->raycast;
+    dos_uint count = game_active_session()->board.actors.bytes[0];
     dos_uint idx;
 
     gfx_color_select(0x0F);
 
     for (idx = 0; idx < count; idx++) {
-        struct actor_record *rec = (struct actor_record *)&actor_state_table[idx];
+        struct actor_record *rec = (struct actor_record *)&game_active_session()->board.actors.table.entries[idx];
         dos_uint si;
 
-        if ((dos_int)rec->board_id != board_record_index) continue; /* next_record */
+        if ((dos_int)rec->board_id != game_active_session()->board.room_index) continue; /* next_record */
 
         if (rec->rendered == 1) goto render_record;
 
@@ -541,7 +546,7 @@ void sprite_script_frame_driver(struct game_session *game)
             /* xor bx,bx; lodsb; mov bl,al; shl bx,1; add bx,74ah; jmp [bx]
              * -- i.e. `jmp word ptr [bx+074Ah]` through
              * DATA_01037A_POINTER_TABLE, unchecked. */
-            dos_uchar op = SPRITE_SCRIPT_BASE[si]; si = (dos_uint)(si + 1); /* lodsb */
+            dos_uchar op = game_active_session()->board.actors.bytes[si]; si = (dos_uint)(si + 1); /* lodsb */
             enum sprite_script_control ctl;
 
             if (op == OP_RANDOM_SKIP) {
@@ -570,7 +575,7 @@ void sprite_script_frame_driver(struct game_session *game)
                  * resume at update_record only if the record (possibly just
                  * moved to a different board) still belongs to the current
                  * board. */
-                if ((dos_int)rec->board_id == board_record_index) goto update_record;
+                if ((dos_int)rec->board_id == game_active_session()->board.room_index) goto update_record;
                 continue; /* next_record */
             }
         }
@@ -608,8 +613,8 @@ void sprite_script_frame_driver(struct game_session *game)
 
             dim_idx = (dos_uint)(((dim_idx & 0xFF00u) | dim_lo) << 2);
 
-            dimA = (dos_uint)(actor_sprite_dims_table[dim_idx] | (actor_sprite_dims_table[(dos_uint)(dim_idx + 1)] << 8));
-            dimB = (dos_uint)(actor_sprite_dims_table[(dos_uint)(dim_idx + 2)] | (actor_sprite_dims_table[(dos_uint)(dim_idx + 3)] << 8));
+            dimA = (dos_uint)(game_active_session()->board.actor_sprite_bounds[dim_idx] | (game_active_session()->board.actor_sprite_bounds[(dos_uint)(dim_idx + 1)] << 8));
+            dimB = (dos_uint)(game_active_session()->board.actor_sprite_bounds[(dos_uint)(dim_idx + 2)] | (game_active_session()->board.actor_sprite_bounds[(dos_uint)(dim_idx + 3)] << 8));
 
             box_x1 = (dos_int)((dos_uchar)dimA + rec->x);
             box_x2 = (dos_int)((dos_uchar)dimB + rec->x);
@@ -624,7 +629,7 @@ void sprite_script_frame_driver(struct game_session *game)
              * the already-named box_x1 local instead of literally
              * reusing a pointer. */
             {
-                dos_uint entry = (dos_uint)(((dos_uint)(g72e << 1) + (dos_uint)cursor_facing_left) << 2);
+                dos_uint entry = (dos_uint)(((dos_uint)(game_active_session()->player.animation_frame << 1) + (dos_uint)game_active_session()->player.facing_left) << 2);
                 const dos_uchar *bounds = &b740[0x079E - 0x0740 + entry];
                 dos_int b1_lo = (dos_int)(dos_uchar)bounds[0];
                 dos_int b1_hi = (dos_int)(dos_uchar)bounds[1];
@@ -632,10 +637,10 @@ void sprite_script_frame_driver(struct game_session *game)
                 dos_int b2_hi = (dos_int)(dos_uchar)bounds[3];
                 int overlap = 1;
 
-                if ((dos_int)(b1_lo + cursor_x) > box_x2) overlap = 0;
-                else if ((dos_int)(b1_hi + cursor_y) > box_y2) overlap = 0;
-                else if (box_x1 > (dos_int)(b2_lo + cursor_x)) overlap = 0;
-                else if (box_y1 > (dos_int)(b2_hi + cursor_y)) overlap = 0;
+                if ((dos_int)(b1_lo + game_active_session()->player.x) > box_x2) overlap = 0;
+                else if ((dos_int)(b1_hi + game_active_session()->player.y) > box_y2) overlap = 0;
+                else if (box_x1 > (dos_int)(b2_lo + game_active_session()->player.x)) overlap = 0;
+                else if (box_y1 > (dos_int)(b2_hi + game_active_session()->player.y)) overlap = 0;
 
                 if (overlap) {
                     /* Latch the first colliding record this tick.  The ASM
@@ -644,8 +649,8 @@ void sprite_script_frame_driver(struct game_session *game)
                      * value is (count - idx), the loop's REMAINING count,
                      * not a record index.  Reproduced literally; see the
                      * port report. */
-                    if (g40ce == 0) {
-                        g40ce = (dos_int)(dos_uint)(count - idx);
+                    if (game_active_session()->player.last_actor_contact == 0) {
+                        game_active_session()->player.last_actor_contact = (dos_int)(dos_uint)(count - idx);
                     }
 
                     /* check_special_flags -- reached ONLY through the
@@ -657,7 +662,7 @@ void sprite_script_frame_driver(struct game_session *game)
                      * byte+1Bh marks it handled; case 1 additionally needs
                      * ds:[72Ch] != 0. */
                     if (rec->special_case != 0 && rec->special_handled != 1) {
-                        if (rec->special_case != 1 || (dos_uchar)hud_scroll_cooldown_ticks != 0) {
+                        if (rec->special_case != 1 || (dos_uchar)game_active_session()->hud.scroll_cooldown != 0) {
                             rec->call_return_pc = 0;
                             rec->timer_11 = 0;
                             rec->timer_13 = 0;
@@ -673,10 +678,10 @@ void sprite_script_frame_driver(struct game_session *game)
          * and only when not already delayed; re-arms the countdown from
          * reload_delay when the (tx[gc04e],ty[gc04e]) reference point
          * lies inside this record's own collision box. */
-            if (raycast_trail_active != 0 && rec->countdown == 0) {
-                dos_int tx_val = tx[gc04e];
+            if (raycast->active != 0 && rec->countdown == 0) {
+                dos_int tx_val = raycast->x[raycast->newest];
                 if (tx_val >= box_x1 && tx_val <= box_x2) {
-                    dos_int ty_val = ty[gc04e];
+                    dos_int ty_val = raycast->y[raycast->newest];
                     if (ty_val >= box_y1 && ty_val <= box_y2) {
                         rec->countdown = rec->reload_delay;
                     }

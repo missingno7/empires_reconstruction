@@ -26,6 +26,9 @@ struct beam_plane {
 
 void beam_plane_reset(struct beam_plane *plane, bool ready);
 void beam_plane_stamp(struct beam_plane *plane, int x, int y, const uint8_t *frame, bool restore);
+void beam_plane_paint_bitmap(struct beam_plane *plane, int x, int y, const uint8_t *bitmap);
+void beam_plane_place_sprite(struct beam_plane *plane, int x, int y, const uint8_t *sprite,
+                             int left, int top, int right, int bottom);
 enum beam_material beam_material_from_index(uint8_t index);
 enum beam_material beam_plane_read(const struct beam_plane *plane, int x, int y);
 

@@ -1,11 +1,12 @@
 # portable/generated
 
 `game_data.[ch]` and `game_state.[ch]` are **generated**. Do not hand-edit
-them; edit `tools/portable/datagen.py` (or its historical-tree inputs) and
-regenerate:
+them. The portable generator uses the historical symbol inventory and omits
+the objects listed in `run-owned.txt`. Those objects have named run fields.
+Regenerate with:
 
 ```
-python tools/portable/datagen.py
+python portable/generated/generate.py
 ```
 
 This also refreshes `portable/generated/symbols.json` and
@@ -55,8 +56,12 @@ historical-tree ground truth for DATA bytes; not committed, see
 `raw/exe-data/PALETTE_DAC6_0{1,4}1E.json` (gitignored historical-recovery
 cache) as a fallback.
 
-Run the verification suite after regenerating:
+Verify the portable output after regenerating:
 
 ```
-python -m unittest tools.portable.test_datagen -v
+python portable/generated/generate.py --check
 ```
+
+The legacy `tools.portable.test_datagen` suite exercises the unfiltered
+historical emitter. Four assertions still refer to the former puzzle type
+and process-wide definitions for HUD and music state.

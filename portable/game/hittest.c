@@ -13,25 +13,26 @@ struct B3 { dos_uchar a, b, c; };
    the return's jump to the epilogue. */
 void cursor_trail_arm()
 {
+    struct raycast_state *raycast = &game_active_session()->raycast;
     dos_int i, x, y;
 
-    gc04e = 0x17;
-    x = cursor_x + 0x10;
-    y = cursor_y + 4;
+    raycast->newest = 0x17;
+    x = game_active_session()->player.x + 0x10;
+    y = game_active_session()->player.y + 4;
     if (x < 8 || x > 0x137 || y < 0x10 || y > 0x9f)
         return;
     for (i = 0; i < 0x18; i++) {
-        tx[i] = x;
-        ty[i] = y;
+        raycast->x[i] = x;
+        raycast->y[i] = y;
     }
-    if (cursor_facing_left)
-        raycast_beam_direction_index = 9;
+    if (game_active_session()->player.facing_left)
+        raycast->direction = 9;
     else
-        raycast_beam_direction_index = 3;
-    gc0b0 = 0;
-    gc0c0 = 0x18;
-    raycast_trail_active = 1;
-    gc0b6 = 0;
+        raycast->direction = 3;
+    raycast->delta_index = 0;
+    raycast->remaining = 0x18;
+    raycast->active = 1;
+    raycast->reflected = 0;
 }
 
 
@@ -41,6 +42,8 @@ void cursor_trail_arm()
    the dirty rectangle from the 24 recorded points. */
 void board_raycast_step(const struct beam_plane *beam)
 {
+    struct surface_state *surface = &game_active_session()->surface;
+    struct board_state *board = &game_active_session()->board;
     dos_int savemode;                       /* bp-1A */
     dos_int i;                              /* bp-18 */
     dos_int fx;                             /* bp-16 */
@@ -58,9 +61,9 @@ void board_raycast_step(const struct beam_plane *beam)
     recheck = 1;
     live = 0;
     savemode = cur_color_index_get();
-    gc0be = 0;
-    x = tx[gc04e];
-    y = ty[gc04e];
+    game_active_session()->raycast.unit_triggered = 0;
+    x = game_active_session()->raycast.x[game_active_session()->raycast.newest];
+    y = game_active_session()->raycast.y[game_active_session()->raycast.newest];
     fx = x & 7;
     fy = y & 7;
     cell = ((y >> 3) - 2) * 0x26 + (x >> 3) - 1;
@@ -78,11 +81,11 @@ void board_raycast_step(const struct beam_plane *beam)
                indexing that as `(int far *)...[k]` is `wig[idx][k]` --
                confirmed equivalent.  raycast_beam_direction_index is kept in
                0..11 by the wrap loop below, matching the clipped 12 rows. */
-            dx = wig[raycast_beam_direction_index][gc0b0];
-            gc0b0++;
-            dy = wig[raycast_beam_direction_index][gc0b0];
-            gc0b0++;
-            if (gc0b0 >= 12) gc0b0 = 0;
+            dx = wig[game_active_session()->raycast.direction][game_active_session()->raycast.delta_index];
+            game_active_session()->raycast.delta_index++;
+            dy = wig[game_active_session()->raycast.direction][game_active_session()->raycast.delta_index];
+            game_active_session()->raycast.delta_index++;
+            if (game_active_session()->raycast.delta_index >= 12) game_active_session()->raycast.delta_index = 0;
             x += dx;
             y += dy;
             fx += dx;
@@ -102,76 +105,76 @@ void board_raycast_step(const struct beam_plane *beam)
             if (x < 8 || x > 0x137 || y < 0x10 || y > 0x9f) {
                 x = 0;
             } else if (recheck != 0) {
-                if (board_records[cell] & 7) x = 0;
+                if (board->room[cell] & 7) x = 0;
                 recheck = 0;
             }
             if ((i & 3) == 0 && x != 0) {
                 if ((obj = rect_table_hit_id(x >> 1, y, 1, 1)) >= 8 && obj <= 0x1f) {
-                    if ((gc0ba = record_field_skip_n(obj - 8))[1] == 2) {
-                        gc0be = 1;
+                    if ((game_active_session()->raycast.unit_script = record_field_skip_n(obj - 8))[1] == 2) {
+                        game_active_session()->raycast.unit_triggered = 1;
                         x = 0;
-                        live = gc0b6 = 0;
+                        live = game_active_session()->raycast.reflected = 0;
                         goto after;
                     }
                 }
                 if (obj >= 0x30 && obj <= 0x4f) {
                     live = 1;
-                    b = *(struct B3 *)(objtab + (obj - 0x30) * 3 + 1);
-                    gc0b2 = b.a << 1;
-                    gc0b4 = b.b;
-                    gc0c2 = b.c & 0x1f;
-                    gc0c4 = sprite_tile_bank + gc0c2 * 0x1e6 + 0x24;
+                    b = *(struct B3 *)(board->animated_tiles + (obj - 0x30) * 3 + 1);
+                    game_active_session()->raycast.reflector_x = b.a << 1;
+                    game_active_session()->raycast.reflector_y = b.b;
+                    game_active_session()->raycast.reflector_frame = b.c & 0x1f;
+                    game_active_session()->raycast.packed_reflector = board->tile_frames + game_active_session()->raycast.reflector_frame * 0x1e6 + 0x24;
                 } else {
-                    live = gc0b6 = 0;
+                    live = game_active_session()->raycast.reflected = 0;
                 }
             }
 after:
-            if (live != 0 && gc0b6 == 0) {
+            if (live != 0 && game_active_session()->raycast.reflected == 0) {
                 if ((hit = board_raycast_hit_test(beam, x, y)) == 1) {
-                    raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index;
-                    gc0b6 = 1;
+                    game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction;
+                    game_active_session()->raycast.reflected = 1;
                     sound_cue_request(15);
                 } else if (hit == 2) {
-                    raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index - 8;
-                    gc0b6 = 1;
+                    game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction - 8;
+                    game_active_session()->raycast.reflected = 1;
                     sound_cue_request(15);
                 } else if (hit == 3) {
-                    raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index + 8;
-                    gc0b6 = 1;
+                    game_active_session()->raycast.direction = game_active_session()->raycast.reflector_frame - game_active_session()->raycast.direction + 8;
+                    game_active_session()->raycast.reflected = 1;
                     sound_cue_request(15);
                 }
-                if (gc0b6 != 0) {
-                    while (raycast_beam_direction_index < 0) raycast_beam_direction_index += 12;
-                    while (raycast_beam_direction_index >= 12) raycast_beam_direction_index -= 12;
+                if (game_active_session()->raycast.reflected != 0) {
+                    while (game_active_session()->raycast.direction < 0) game_active_session()->raycast.direction += 12;
+                    while (game_active_session()->raycast.direction >= 12) game_active_session()->raycast.direction -= 12;
                 }
             }
         } else {
             x = 0;
-            if (--gc0c0 <= 0) raycast_trail_active = 0;
+            if (--game_active_session()->raycast.remaining <= 0) game_active_session()->raycast.active = 0;
         }
-        if (++gc04e >= 0x18) gc04e = 0;
-        tx[gc04e] = x;
-        ty[gc04e] = y;
+        if (++game_active_session()->raycast.newest >= 0x18) game_active_session()->raycast.newest = 0;
+        game_active_session()->raycast.x[game_active_session()->raycast.newest] = x;
+        game_active_session()->raycast.y[game_active_session()->raycast.newest] = y;
     }
-    gc046 = 0x140;
-    gc04a = 0xc8;
-    gc048 = 0;
-    gc04c = 0;
+    game_active_session()->raycast.left = 0x140;
+    game_active_session()->raycast.top = 0xc8;
+    game_active_session()->raycast.right = 0;
+    game_active_session()->raycast.bottom = 0;
     gfx_color_select(14);
     for (i = 0; i < 0x18; i++) {
-        if ((x = tx[i]) != 0) {
+        if ((x = game_active_session()->raycast.x[i]) != 0) {
             /* frame interpolation: trail pixel tagged by age (gc04e is the
              * newest slot) -- observer tag only, see gfx_tween.h */
-            gfx_tween_tag = GFX_TWEEN_TAG_BEAM((gc04e - i + 0x18) % 0x18);
-            gfx_set_pixel(x, y = ty[i]);
-            gfx_tween_tag = 0;
-            if (x < gc046) gc046 = x;
-            if (gc048 < x) gc048 = x;
-            if (y < gc04a) gc04a = y;
-            if (gc04c < y) gc04c = y;
+            surface->tween_tag = GFX_TWEEN_TAG_BEAM((game_active_session()->raycast.newest - i + 0x18) % 0x18);
+            gfx_set_pixel(x, y = game_active_session()->raycast.y[i]);
+            surface->tween_tag = 0;
+            if (x < game_active_session()->raycast.left) game_active_session()->raycast.left = x;
+            if (game_active_session()->raycast.right < x) game_active_session()->raycast.right = x;
+            if (y < game_active_session()->raycast.top) game_active_session()->raycast.top = y;
+            if (game_active_session()->raycast.bottom < y) game_active_session()->raycast.bottom = y;
         }
     }
-    if (gc048 != 0) {
+    if (game_active_session()->raycast.right != 0) {
         /* PORT: `edge` (src/HITTEST.C local extern, `char far *edge;
            /@ DS:40C4 @/`) and `rect_queue_write_ptr` (used explicitly in
            sprite_slots_redraw below) are the SAME DS:40C4 object under two
@@ -179,14 +182,14 @@ after:
            by portable/gfx (docs/portable/architecture.md, portable/include/
            gfx.h), so this uses that one canonical name instead of
            redeclaring `edge`. */
-        *rect_queue_write_ptr = (dos_uchar)(gc046 >> 1);
-        rect_queue_write_ptr++;
-        *rect_queue_write_ptr = (dos_uchar)gc04a;
-        rect_queue_write_ptr++;
-        *rect_queue_write_ptr = (dos_uchar)((gc048 - gc046 + 4) >> 1);
-        rect_queue_write_ptr++;
-        *rect_queue_write_ptr = (dos_uchar)((dos_char)gc04c - (dos_char)gc04a + 1);
-        rect_queue_write_ptr++;
+        *surface->dirty_next = (dos_uchar)(game_active_session()->raycast.left >> 1);
+        surface->dirty_next++;
+        *surface->dirty_next = (dos_uchar)game_active_session()->raycast.top;
+        surface->dirty_next++;
+        *surface->dirty_next = (dos_uchar)((game_active_session()->raycast.right - game_active_session()->raycast.left + 4) >> 1);
+        surface->dirty_next++;
+        *surface->dirty_next = (dos_uchar)((dos_char)game_active_session()->raycast.bottom - (dos_char)game_active_session()->raycast.top + 1);
+        surface->dirty_next++;
     }
     gfx_color_select(savemode);
 }
@@ -197,21 +200,23 @@ after:
    command stream at rect_queue_write_ptr.  Plain C. */
 void sprite_slots_redraw(void)
 {
+    struct surface_state *surface = &game_active_session()->surface;
+    struct raycast_state *raycast = &game_active_session()->raycast;
     dos_int w4, saved;
     dos_int i, p;
 
     saved = cur_color_index_get();
     for (i = 0; i < 0x18; i++) {
-        if ((p = tx[i]) != 0) {
-            result = gfx_get_pixel(p, (w4 = ty[i]) + 0xb8);
+        if ((p = raycast->x[i]) != 0) {
+            surface->ink = gfx_get_pixel(p, (w4 = raycast->y[i]) + 0xb8);
             gfx_set_pixel(p, w4);
         }
     }
-    if (gc048 != 0) {
-        *rect_queue_write_ptr++ = (dos_uchar)(gc046 >> 1);
-        *rect_queue_write_ptr++ = *(dos_uchar *)&gc04a;
-        *rect_queue_write_ptr++ = (dos_uchar)((gc048 - gc046 + 4) >> 1);
-        *rect_queue_write_ptr++ = (dos_uchar)(*(dos_char *)&gc04c - *(dos_char *)&gc04a + 1);
+    if (raycast->right != 0) {
+        *surface->dirty_next++ = (dos_uchar)(raycast->left >> 1);
+        *surface->dirty_next++ = *(dos_uchar *)&raycast->top;
+        *surface->dirty_next++ = (dos_uchar)((raycast->right - raycast->left + 4) >> 1);
+        *surface->dirty_next++ = (dos_uchar)(*(dos_char *)&raycast->bottom - *(dos_char *)&raycast->top + 1);
     }
     gfx_color_select(saved);
 }
@@ -229,12 +234,10 @@ void raycast_set_sample_observer(raycast_sample_observer observer)
 /* ---- F_5F3C (original code at 0x5F3C) ---- */
 dos_int board_raycast_hit_test(const struct beam_plane *beam, dos_int x, dos_int y)
 {
+    struct raycast_state *raycast = &game_active_session()->raycast;
     dos_char c;
-    if (display_mode == 5) {
-        /* Regular chambers initialise material from their animated tiles.
-         * The separately built chapter ending still uses its legacy source. */
-        enum beam_material hit = beam->ready ? beam_plane_read(beam, x, y)
-            : beam_material_from_index((uint8_t)gfx_get_pixel(x, y + 0xb8));
+    if (game_active_session()->surface.display == 5) {
+        enum beam_material hit = beam_plane_read(beam, x, y);
 #ifdef EMPIRES_ROUTE_OBSERVERS
         uint8_t pixel = (uint8_t)gfx_get_pixel(x, y + 0xb8);
         raycast_verify_sample(beam, x, y, beam_material_from_index(pixel));
@@ -243,12 +246,12 @@ dos_int board_raycast_hit_test(const struct beam_plane *beam, dos_int x, dos_int
 #endif
         return (dos_int)hit;
     } else {
-        x -= gc0b2;
-        y -= gc0b4;
-        c = gc0c4[(y << 4) - y + (x >> 1)];
+        x -= raycast->reflector_x;
+        y -= raycast->reflector_y;
+        c = raycast->packed_reflector[(y << 4) - y + (x >> 1)];
         if (x & 1) c &= 15;
         else c = (dos_char)((c >> 4) & 15);
-        if (display_mode == 2) {
+        if (game_active_session()->surface.display == 2) {
             switch (c) {
             case 2: return 1;
             case 3: return 2;
@@ -282,6 +285,6 @@ void board_unit_script_trigger(struct beam_plane *beam)
        how your file calls a function, follow the DEFINITION": drop the
        (int) cast and the dead gc0bc argument, pass gc0ba (now a real
        dos_char*) directly. */
-    if (gc0be)
-        board_run_unit_script(beam, (dos_uchar *)gc0ba);
+    if (game_active_session()->raycast.unit_triggered)
+        board_run_unit_script(beam, (dos_uchar *)game_active_session()->raycast.unit_script);
 }

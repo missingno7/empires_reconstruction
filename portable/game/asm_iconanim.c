@@ -21,14 +21,15 @@
 
 void icon_list_animate_draw(void)
 {
+    struct board_state *board = &game_active_session()->board;
     dos_uint count;
     dos_uchar *p; /* lds si, icon_record_list_ptr */
 
-    if (icon_record_list_ptr == NULL)
+    if (board->animated_icons == NULL)
         return; /* defensive; the ASM would fault on a null far pointer */
 
-    count = icon_record_list_ptr[0]; /* fd386_read_record: lodsb; mov cl,al */
-    p = icon_record_list_ptr + 1;
+    count = board->animated_icons[0]; /* fd386_read_record: lodsb; mov cl,al */
+    p = board->animated_icons + 1;
 
     do {
         dos_uchar *rec = p;               /* mov di,si (record start) */
@@ -67,7 +68,7 @@ void icon_list_animate_draw(void)
          * past a72b2 exactly as the historical code would.  Not verified
          * against real level data (icon_record_list_ptr's target format was
          * not decoded by this port); flagged in the port report. */
-        gfx_blit_bitmap(x, y, (const uint8_t *)a72b2[index]); /* les si,[bx+_a72b2] */
+        gfx_blit_bitmap(x, y, (const uint8_t *)board->terrain_tiles[index]); /* les si,[bx+_a72b2] */
 
         count = (dos_uint)(count - 1); /* loop fd386_next_record (post-decrement, wraps on 0) */
     } while (count != 0);

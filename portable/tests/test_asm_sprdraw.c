@@ -41,7 +41,7 @@ static void check(const char *test, int cond, const char *what)
 
 static void set_permissive_clip(void)
 {
-    g94 = -1; g96 = 500; g98 = -1; g9a = 500;
+    game_active_session()->surface.clip_top = -1; game_active_session()->surface.clip_bottom = 500; game_active_session()->surface.clip_left_pair = -1; game_active_session()->surface.clip_right_pair = 500;
 }
 
 /* The redraw tests use frames 0 through 4 and the wraparound frame 0x17.
@@ -67,20 +67,20 @@ static dos_uchar g_objtab_buf[1 + 8 * 3];
 
 static void setup(void)
 {
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 0, (size_t)gfx_row_bytes() * GFX_ROWS);
     set_permissive_clip();
-    gbc = 0;
-    result = 0x11;
+    game_active_session()->surface.queue_dirty = 0;
+    game_active_session()->surface.ink = 0x11;
 
     memset(g_frame_bank, 0, sizeof g_frame_bank);
     memset(g_objtab_buf, 0, sizeof g_objtab_buf);
-    objtab = (dos_char *)g_objtab_buf;
-    sprite_tile_bank = g_frame_bank;
+    game_active_session()->board.animated_tiles = (dos_char *)g_objtab_buf;
+    game_active_session()->board.tile_frames = g_frame_bank;
 
-    raycast_trail_active = 0;
-    g0a20[0] = 0; g0a20[1] = 0;
+    game_active_session()->raycast.active = 0;
+    game_active_session()->board.tile_tick[0] = 0; game_active_session()->board.tile_tick[1] = 0;
 
     draw_queue_reset();
 }
@@ -111,18 +111,18 @@ static void test_queue_draws_appends_records_and_blits(void)
 
     sprite_table_queue_draws(&test_beam);
 
-    check(t, g2f30[0] == 2, "g2f30 record count == 2");
-    check(t, g2f30[1] == 0x30 && g2f30[2] == 10 && g2f30[3] == 20 && g2f30[4] == 0x0F && g2f30[5] == 0x1E,
+    check(t, game_active_session()->board.hit_rectangles[0] == 2, "g2f30 record count == 2");
+    check(t, game_active_session()->board.hit_rectangles[1] == 0x30 && game_active_session()->board.hit_rectangles[2] == 10 && game_active_session()->board.hit_rectangles[3] == 20 && game_active_session()->board.hit_rectangles[4] == 0x0F && game_active_session()->board.hit_rectangles[5] == 0x1E,
           "record 0: attr=0x30 (first slot), x=10, y=20, color=0x0F, height=0x1E");
-    check(t, g2f30[6] == 0x31 && g2f30[7] == 15 && g2f30[8] == 25 && g2f30[9] == 0x0F && g2f30[10] == 0x1E,
+    check(t, game_active_session()->board.hit_rectangles[6] == 0x31 && game_active_session()->board.hit_rectangles[7] == 15 && game_active_session()->board.hit_rectangles[8] == 25 && game_active_session()->board.hit_rectangles[9] == 0x0F && game_active_session()->board.hit_rectangles[10] == 0x1E,
           "record 1: attr=0x31 (slot incremented), x=15, y=25, color=0x0F, height=0x1E");
 
     /* gfx_copy_rect(x*2, y+0xB8, frame_ptr, 0): record0 -> (20, 204); record1 -> (30, 209). */
-    check(t, g3924[20 + 0xB8][20] == 0xAA, "record 0's frame blitted at (x*2, y+0xB8)");
-    check(t, g3924[25 + 0xB8][30] == 0xBB, "record 1's frame blitted at (x*2, y+0xB8)");
+    check(t, game_active_session()->surface.rows[20 + 0xB8][20] == 0xAA, "record 0's frame blitted at (x*2, y+0xB8)");
+    check(t, game_active_session()->surface.rows[25 + 0xB8][30] == 0xBB, "record 1's frame blitted at (x*2, y+0xB8)");
 
     {
-        dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
+        dos_uint val = (dos_uint)(game_active_session()->board.tile_tick[0] | (game_active_session()->board.tile_tick[1] << 8));
         check(t, val == 10, "g0a20 (==ga20) set to 10 once objtab is exhausted");
     }
 
@@ -142,23 +142,23 @@ static void test_animated_tile_tick_throttle_and_redraw_sequence(void)
     make_frame_bitmap(4, 0xCC); /* frame 3 advances to 4 (dir=up) */
 
     /* Source rows for the wipe (y+0x148): row 30+0x148=358, row 60+0x148=388. */
-    memset(g3924[358], 0xEE, GFX_ROW_BYTES_VGA);
-    memset(g3924[388], 0xFF, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[358], 0xEE, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[388], 0xFF, GFX_ROW_BYTES_VGA);
 
-    g0a20[0] = 3; g0a20[1] = 0; /* two calls before this one already happened */
+    game_active_session()->board.tile_tick[0] = 3; game_active_session()->board.tile_tick[1] = 0; /* two calls before this one already happened */
 
     animated_tile_tick(&test_beam); /* counter 3->2: no tick */
     {
-        dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
+        dos_uint val = (dos_uint)(game_active_session()->board.tile_tick[0] | (game_active_session()->board.tile_tick[1] << 8));
         check(t, val == 2, "counter decrements when not yet due");
     }
-    check(t, g3924[30][10] == 0, "no redraw happens before the counter reaches 0");
+    check(t, game_active_session()->surface.rows[30][10] == 0, "no redraw happens before the counter reaches 0");
 
     animated_tile_tick(&test_beam); /* 2->1 */
     animated_tile_tick(&test_beam); /* 1->0: tick runs now */
 
     {
-        dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
+        dos_uint val = (dos_uint)(game_active_session()->board.tile_tick[0] | (game_active_session()->board.tile_tick[1] << 8));
         check(t, val == 10, "counter reset to 10 once the tick actually runs");
     }
 
@@ -168,14 +168,14 @@ static void test_animated_tile_tick_throttle_and_redraw_sequence(void)
      *                       (col10=0xCC, cols 11..39=0xEE), because the
      *                       4th call wipes row 30 into row 214 AFTER the
      *                       marker was drawn. */
-    check(t, g3924[30][10] == 0xCC, "record 0 frame marker drawn at (x*2, y)");
-    check(t, g3924[30][11] == 0xEE && g3924[30][39] == 0xEE, "record 0 primary row background restored from the y+0x148 source");
-    check(t, g3924[214][10] == 0xCC, "record 0 mirror row picks up the freshly-drawn marker via the 4th wipe");
-    check(t, g3924[214][11] == 0xEE && g3924[214][39] == 0xEE, "record 0 mirror row background matches the primary row");
+    check(t, game_active_session()->surface.rows[30][10] == 0xCC, "record 0 frame marker drawn at (x*2, y)");
+    check(t, game_active_session()->surface.rows[30][11] == 0xEE && game_active_session()->surface.rows[30][39] == 0xEE, "record 0 primary row background restored from the y+0x148 source");
+    check(t, game_active_session()->surface.rows[214][10] == 0xCC, "record 0 mirror row picks up the freshly-drawn marker via the 4th wipe");
+    check(t, game_active_session()->surface.rows[214][11] == 0xEE && game_active_session()->surface.rows[214][39] == 0xEE, "record 0 mirror row background matches the primary row");
 
     /* record 1 (not armed): completely untouched. */
-    check(t, g3924[60][80] == 0, "unarmed record must not be redrawn");
-    check(t, g3924[60 + 0xB8][80] == 0, "unarmed record's mirror row must not be touched either");
+    check(t, game_active_session()->surface.rows[60][80] == 0, "unarmed record must not be redrawn");
+    check(t, game_active_session()->surface.rows[60 + 0xB8][80] == 0, "unarmed record's mirror row must not be touched either");
 
     {
         dos_uchar flags = g_objtab_buf[1 + 1 * 3 + 2];
@@ -194,17 +194,17 @@ static void test_animated_tile_tick_skips_when_raycast_trail_active(void)
 {
     const char *t = "animated_tile_tick_skips_when_raycast_trail_active";
     setup();
-    raycast_trail_active = 1; /* per the literal polarity finding: nonzero -> skip entirely */
+    game_active_session()->raycast.active = 1; /* per the literal polarity finding: nonzero -> skip entirely */
 
     g_objtab_buf[0] = 1;
     set_objtab_record(0, 5, 30, (dos_uchar)(SPRITE_ANIM_FLAG_ARMED | 3));
-    g0a20[0] = 1; g0a20[1] = 0; /* would tick on this very call if not gated */
+    game_active_session()->board.tile_tick[0] = 1; game_active_session()->board.tile_tick[1] = 0; /* would tick on this very call if not gated */
 
     animated_tile_tick(&test_beam);
 
-    dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
+    dos_uint val = (dos_uint)(game_active_session()->board.tile_tick[0] | (game_active_session()->board.tile_tick[1] << 8));
     check(t, val == 1, "raycast_trail_active != 0 must skip the routine entirely, including the counter decrement");
-    check(t, g3924[30][10] == 0, "no redraw when gated off");
+    check(t, game_active_session()->surface.rows[30][10] == 0, "no redraw when gated off");
 
     teardown();
 }
@@ -221,7 +221,7 @@ static void test_sprite_record_adjust_draw_advances_and_redraws(void)
     set_objtab_record(1, 8, 12, (dos_uchar)(SPRITE_ANIM_FLAG_DIR_DOWN | 0)); /* id 1: frame=0, dir=down -> wraps to 0x17 */
     make_frame_bitmap(0x17, 0xDD);
 
-    memset(g3924[12 + 0x148], 0x33, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[12 + 0x148], 0x33, GFX_ROW_BYTES_VGA);
 
     sprite_record_adjust_draw(&test_beam, 1); /* NOTE: no "armed" bit test in this routine, unlike animated_tile_tick */
 
@@ -229,8 +229,8 @@ static void test_sprite_record_adjust_draw_advances_and_redraws(void)
         dos_uchar flags = g_objtab_buf[1 + 1 * 3 + 2];
         check(t, (flags & SPRITE_ANIM_FRAME_MASK) == SPRITE_ANIM_FRAME_MAX, "frame 0 wraps down to 0x17 (not 0x1F)");
     }
-    check(t, g3924[12][16] == 0xDD, "redraw at (x*2=16, y=12) uses the advanced frame's bitmap");
-    check(t, g3924[12 + 0xB8][16] == 0xDD, "mirror row picks up the freshly-drawn marker");
+    check(t, game_active_session()->surface.rows[12][16] == 0xDD, "redraw at (x*2=16, y=12) uses the advanced frame's bitmap");
+    check(t, game_active_session()->surface.rows[12 + 0xB8][16] == 0xDD, "mirror row picks up the freshly-drawn marker");
 
     {
         dos_uchar flags0 = g_objtab_buf[1 + 0 * 3 + 2];

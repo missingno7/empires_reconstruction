@@ -70,42 +70,42 @@ static void reset_sound_state(dos_int backend_mode)
 {
     dos_int i;
 
-    snd_on = 0;
-    snd_mode = 0;
-    snd_hi = -1;
-    snd_backend_mode = backend_mode;
-    snd_nvoices = 1;
-    snd_flag2 = 0;
-    sound_enabled = 1;
-    music_enabled = 1;
-    mus_flag = 0;
+    game_active_session()->sound.stream_active = 0;
+    game_active_session()->sound.voice_mode = 0;
+    game_active_session()->sound.voice_index = -1;
+    game_active_session()->sound.backend = backend_mode;
+    game_active_session()->sound.voice_count = 1;
+    game_active_session()->sound.repeat_flag = 0;
+    game_active_session()->sound.effects_enabled = 1;
+    game_active_session()->sound.music_enabled = 1;
+    game_active_session()->sound.stream_flags = 0;
 
     for (i = 0; i < 4; i++) {
-        v_a[i] = 0;
-        v_b[i] = 0;
-        v_ctr[i] = 0;
-        v_hold[i] = 0;
-        v_len[i] = 0;
-        g17a4[i] = 0;
-        voice_rest_table[i] = 0;
-        voice_stream_cursor_table[i] = 0;
-        voice_stream_base_table[i] = 0;
+        game_active_session()->sound.voice_active[i] = 0;
+        game_active_session()->sound.voice_blocked[i] = 0;
+        game_active_session()->sound.voice_delays[i] = 0;
+        game_active_session()->sound.voice_hold[i] = 0;
+        game_active_session()->sound.voice_lengths[i] = 0;
+        game_active_session()->sound.voice_modes[i] = 0;
+        game_active_session()->sound.voice_rests[i] = 0;
+        game_active_session()->sound.voice_positions[i] = 0;
+        game_active_session()->sound.voice_starts[i] = 0;
     }
-    memset(sound_region_17C4, 0, sizeof(sound_region_17C4));
-    memset(g17f4, 0, sizeof(g17f4));
+    memset(game_active_session()->sound.pause_stream_words, 0, sizeof(game_active_session()->sound.pause_stream_words));
+    memset(game_active_session()->sound.voice_delay_fractions, 0, sizeof(game_active_session()->sound.voice_delay_fractions));
 
-    g1788 = 0;
-    g178a = 0;
+    game_active_session()->sound.voice_scale = 0;
+    game_active_session()->sound.voice_scale_adjust = 0;
 
-    mus_ptr = 0;
-    mus_arg = -1;
-    snd_len = 0;
-    snd_delay = 0;
-    stream_note_delay = 0;
-    snd_one = 0;
-    g1e84 = 0;
-    g1e86 = 0;
-    memset(g1e8c, 0, sizeof(g1e8c));
+    game_active_session()->sound.cue_position = 0;
+    game_active_session()->sound.cue_index = -1;
+    game_active_session()->sound.cue_length = 0;
+    game_active_session()->sound.cue_delay = 0;
+    game_active_session()->sound.cue_note_delay = 0;
+    game_active_session()->sound.cue_control = 0;
+    game_active_session()->sound.cue_scale = 0;
+    game_active_session()->sound.cue_scale_adjust = 0;
+    memset(game_active_session()->sound.cue_delay_fraction, 0, sizeof(game_active_session()->sound.cue_delay_fraction));
 
     /* snd_base/snd_seg/snd_base2/snd_seg2 are left at their generated
        zero default throughout -- portable/game/plrldpub.c no longer
@@ -123,7 +123,7 @@ static void reset_sound_state(dos_int backend_mode)
        primes them; music_reset_tuning_tables() (src/MUSIC.C, normally
        run once from opl_init() at startup) is that real prerequisite, so
        this is not a test-only workaround. */
-    memset(en, 0, sizeof(en)); /* dos_char en[9] */
+    memset(game_active_session()->opl.channel_enabled, 0, sizeof(game_active_session()->opl.channel_enabled)); /* dos_char en[9] */
     music_reset_tuning_tables();
 
     sound_event_log_clear();
@@ -140,9 +140,9 @@ static void arm_synthetic_voice_stream(void)
     s_voice_buf[0x103] = 0x80;
     s_voice_buf[0x104] = 0x0F;
 
-    voice_stream_cursor_table[0] = 0x100;
-    voice_stream_base_table[0] = 0x100;
-    snd_mode = 1; /* "reloaded, not yet primed" -- matches sound_voice_table_reload()'s exit state */
+    game_active_session()->sound.voice_positions[0] = 0x100;
+    game_active_session()->sound.voice_starts[0] = 0x100;
+    game_active_session()->sound.voice_mode = 1; /* "reloaded, not yet primed" -- matches sound_voice_table_reload()'s exit state */
 }
 
 /* ---------------------------------------------------------------------
@@ -176,8 +176,8 @@ static void test_backend_mode0_pit_and_gate(void)
               "event2 should be speaker-gate OFF on tick 15 (v_ctr reaches v_len-1 == 5)");
     }
 
-    check(t, v_ctr[0] == 5, "v_ctr[0] should have counted down to v_len[0]-1 == 5 after 15 ticks");
-    check(t, v_a[0] != 0, "voice 0 should still be armed (only the terminator clears v_a)");
+    check(t, game_active_session()->sound.voice_delays[0] == 5, "v_ctr[0] should have counted down to v_len[0]-1 == 5 after 15 ticks");
+    check(t, game_active_session()->sound.voice_active[0] != 0, "voice 0 should still be armed (only the terminator clears v_a)");
 }
 
 /* ---------------------------------------------------------------------
@@ -206,7 +206,7 @@ static void test_backend_mode2_opl_events(void)
 
     reset_sound_state(2);
     arm_synthetic_voice_stream();
-    en[0] = 1; /* OPLVOICE.C: enable bank-0 voice 0 so voice_bank_retune_on acts */
+    game_active_session()->opl.channel_enabled[0] = 1; /* OPLVOICE.C: enable bank-0 voice 0 so voice_bank_retune_on acts */
 
     for (tick = 1; tick <= 3; tick++)
         sound_tick_entry();
@@ -244,13 +244,13 @@ static void test_sound_stop_reset(void)
     const char *t = "sound_stop_reset";
 
     reset_sound_state(2); /* pick a non-zero backend mode to prove the gate-off is unconditional */
-    snd_on = 5;
-    mus_arg = 7;
+    game_active_session()->sound.stream_active = 5;
+    game_active_session()->sound.cue_index = 7;
 
     sound_stop_reset();
 
-    check(t, snd_on == 0, "sound_stop_reset should clear snd_on");
-    check(t, mus_arg == -1, "sound_stop_reset should invalidate mus_arg back to -1");
+    check(t, game_active_session()->sound.stream_active == 0, "sound_stop_reset should clear snd_on");
+    check(t, game_active_session()->sound.cue_index == -1, "sound_stop_reset should invalidate mus_arg back to -1");
     check(t, sound_event_log_count() == 1, "sound_stop_reset should emit exactly one backend event");
     if (sound_event_log_count() == 1) {
         const struct sound_event *e0 = sound_event_log_get(0);
@@ -329,13 +329,13 @@ static void test_unarmed_tick_returns_promptly(void)
     reset_sound_state(2);
     sound_set_resource_blocks(NULL, NULL); /* "before any stream is armed" -- nothing loaded yet */
 
-    sound_enabled = 1;
-    music_enabled = 1; /* stands in for "whatever the slot table set" */
-    snd_on = 0;
-    mus_flag = 0;
-    snd_flag2 = 1;    /* the intro's direct write, per sound-state.md's DS:1776 caveat */
-    snd_nvoices = 4;  /* sound_backend_select_init() already ran for backend mode 2 */
-    snd_mode = 1;     /* sound_voice_table_reload() already ran; not yet (re)primed this tick */
+    game_active_session()->sound.effects_enabled = 1;
+    game_active_session()->sound.music_enabled = 1; /* stands in for "whatever the slot table set" */
+    game_active_session()->sound.stream_active = 0;
+    game_active_session()->sound.stream_flags = 0;
+    game_active_session()->sound.repeat_flag = 1;    /* the intro's direct write, per sound-state.md's DS:1776 caveat */
+    game_active_session()->sound.voice_count = 4;  /* sound_backend_select_init() already ran for backend mode 2 */
+    game_active_session()->sound.voice_mode = 1;     /* sound_voice_table_reload() already ran; not yet (re)primed this tick */
 
     start = clock();
     for (tick = 0; tick < 2000; tick++) /* ~8.4s of real 236.7 Hz ticks */
@@ -343,7 +343,7 @@ static void test_unarmed_tick_returns_promptly(void)
     elapsed_s = (double)(clock() - start) / (double)CLOCKS_PER_SEC;
 
     check(t, elapsed_s < 2.0, "2000 unarmed ticks should complete in well under 2s of CPU time, not spin");
-    check(t, !(v_a[0] || v_a[1] || v_a[2] || v_a[3]),
+    check(t, !(game_active_session()->sound.voice_active[0] || game_active_session()->sound.voice_active[1] || game_active_session()->sound.voice_active[2] || game_active_session()->sound.voice_active[3]),
           "no voice should ever get armed against a NULL (nothing-loaded) block");
     check(t, sound_event_log_count() == 0, "an unarmed tick should never emit a single backend event");
 }

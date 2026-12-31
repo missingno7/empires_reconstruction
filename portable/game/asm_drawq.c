@@ -27,7 +27,6 @@
  * SAME memory as one flat run of bytes (its `mul dx`-computed index is a
  * raw DS-relative displacement, not a row/column pair), so every access
  * below goes through this flat byte view instead of `g2380[row]`. */
-static dos_char *const drawq_g2380_flat = &g2380[0][0];
 
 /* The 24 fixed g2380 byte offsets asm_drawq.h's highlighted-only "shared
  * highlight pixel" section describes: +0x82,+0x62,+0x92 repeating from
@@ -42,7 +41,7 @@ static void drawq_set_highlight_bytes(dos_uchar value)
 {
     size_t i;
     for (i = 0; i < 24; i++)
-        drawq_g2380_flat[DRAWQ_HIGHLIGHT_OFFSETS[i]] = (dos_char)value;
+        game_active_session()->board.object_markers[DRAWQ_HIGHLIGHT_OFFSETS[i]] = (dos_char)value;
 }
 
 /* IMPORTANT semantic hazard, faithfully preserved from the ASM (same class
@@ -57,6 +56,7 @@ static void drawq_set_highlight_bytes(dos_uchar value)
  * is 0. */
 void draw_queue_render_list(uint8_t *list, dos_int highlighted)
 {
+    struct board_state *board = &game_active_session()->board;
     dos_uint count;
     uint8_t *p;
 
@@ -64,7 +64,7 @@ void draw_queue_render_list(uint8_t *list, dos_int highlighted)
         return; /* defensive; the ASM would fault on a null far pointer */
 
     if (highlighted) {
-        g96 = 0x190;                      /* mov word ptr ds:[96h],190h */
+        game_active_session()->surface.clip_bottom = 0x190;                      /* mov word ptr ds:[96h],190h */
         drawq_set_highlight_bytes(0x10u); /* 24x set_cell_attribute ...,10h */
     }
 
@@ -114,31 +114,31 @@ void draw_queue_render_list(uint8_t *list, dos_int highlighted)
         if (highlighted)
             y = dos_add16(y, 0xb8); /* highlighted-only: add ax,0b8h (see asm_drawq.h) */
 
-        gfx_copy_rect(x, y, (const uint8_t *)(drawq_g2380_flat + off_left), 0);
+        gfx_copy_rect(x, y, (const uint8_t *)(board->object_markers + off_left), 0);
 
         x = dos_add16(x, 0x0c);
         for (strip = 0; strip < (dos_int)strip_count; strip++) {
-            gfx_blit_bitmap(x, y, (const uint8_t *)(drawq_g2380_flat + off_mid));
+            gfx_blit_bitmap(x, y, (const uint8_t *)(board->object_markers + off_mid));
             x = dos_add16(x, 8);
         }
 
-        gfx_copy_rect(x, y, (const uint8_t *)(drawq_g2380_flat + off_right), 0);
+        gfx_copy_rect(x, y, (const uint8_t *)(board->object_markers + off_right), 0);
 
         count = (dos_uint)(count - 1); /* loop D61_record_loop / D79_record_loop (post-decrement, wraps on 0) */
     } while (count != 0);
 
     if (highlighted) {
         drawq_set_highlight_bytes(0x0bu); /* 24x set_cell_attribute ...,0bh */
-        g96 = 0x9f;                       /* mov word ptr ds:[96h],9fh */
+        game_active_session()->surface.clip_bottom = 0x9f;                       /* mov word ptr ds:[96h],9fh */
     }
 }
 
 void draw_queue_render(void)
 {
-    draw_queue_render_list((uint8_t *)record_table_root, 0);
+    draw_queue_render_list((uint8_t *)game_active_session()->board.room_objects, 0);
 }
 
 void draw_queue_render_highlighted(void)
 {
-    draw_queue_render_list((uint8_t *)record_table_root, 1);
+    draw_queue_render_list((uint8_t *)game_active_session()->board.room_objects, 1);
 }

@@ -26,25 +26,25 @@
 /* music_track_handle (DS:237E) is ported-C-owned DATA defined by
  * portable/game/rescache.c; no generated header declares it (see that
  * file's own comment), so this file keeps a local extern. */
-extern dos_int music_track_handle;
 
 /* ---- F_A33F (original code at 0xA33F) ---- */
 dos_int slot_list_draw(void)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int i, y;
 
     gfx_wipe_rect(0, 200, 320, 200, 0, 0);
     gfx_color_select(0);
     y = 49;
-    for (i = 0; i < slot_used_count; i++)
-        slot_row_draw(slot_table + i, y += 11, 1);
-    if (slot_select_error) {
+    for (i = 0; i < slots->used; i++)
+        slot_row_draw(slots->active + i, y += 11, 1);
+    if (slots->selection_error) {
         hud_prompt_select_draw(g12d9);
         gfx_color_select(0);
-        gfx_wipe_rect(0, 0x1b8 + (slot_select_error - 1) * 17, 192, 17, 66, 38);
-        if (slot_select_error == 1)
+        gfx_wipe_rect(0, 0x1b8 + (slots->selection_error - 1) * 17, 192, 17, 66, 38);
+        if (slots->selection_error == 1)
             game_text_draw(GAME_TEXT_SLOT_STATUS, 43, y + 11, g1660);
-    } else if (!slot_used_count)
+    } else if (!slots->used)
         hud_panel_clear();
     gfx_box(0, 0, 320, 200);
     return 0;   /* PORT: value unused (K&R implicit int) */
@@ -61,6 +61,7 @@ void slot_cursor_box(dos_int x, dos_int y, dos_int c)
 /* ---- F_A43C (original code at 0xA43C) ---- */
 dos_int slot_input_wait_key(dos_int a, dos_int b)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int t, c;
 
     c = 15;
@@ -70,9 +71,9 @@ dos_int slot_input_wait_key(dos_int a, dos_int b)
         if (timer_deadline_reached()) {
             if ((t = !t))
                 slot_cursor_box(a, b, c ^= 15);
-            if (++g13ef[0] >= 3)
-                g13ef[0] = 0;
-            gfx_wipe_rect(g13ef[0] * 18, 400, 18, 33, 4, 85);
+            if (++slots->sign_in_frame >= 3)
+                slots->sign_in_frame = 0;
+            gfx_wipe_rect(slots->sign_in_frame * 18, 400, 18, 33, 4, 85);
             gfx_copy_rect_flip_h(4, 85, 18, 33, 0x12a, 85);
             gfx_box(4, 85, 18, 33);
             gfx_box(0x12a, 85, 18, 33);
@@ -101,45 +102,46 @@ dos_int slot_input_wait_key(dos_int a, dos_int b)
  */
 dos_int player_name_edit(void)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int c, y;
     dos_int i, x;
 
-    setmem(g12d0, 8, 95);
+    setmem(slots->name_entry, 8, 95);
     y = 100;
     i = 0;
     while (1) {
         gfx_color_select(15);
         gfx_clear_rect(96, 100, 100, 10);
         gfx_color_select(0);
-        game_text_draw_entry(96, 100, g12d0, (size_t)i);
+        game_text_draw_entry(96, 100, slots->name_entry, (size_t)i);
         gfx_box(96, 100, 100, 10);
-        c = g12d0[i];
-        g12d0[i] = 0;
-        x = text_line_width(g12d0) + 97;
-        g12d0[i] = (dos_char)c;
+        c = slots->name_entry[i];
+        slots->name_entry[i] = 0;
+        x = text_line_width(slots->name_entry) + 97;
+        slots->name_entry[i] = (dos_char)c;
         switch (c = slot_input_wait_key(x + 1, y)) {
         case 13:
             if (i) {
-                g12d0[i] = 0;
+                slots->name_entry[i] = 0;
                 return 0;
             }
             /* fallthrough */
         case 8:
             if (i > 0)
-                g12d0[--i] = 95;
+                slots->name_entry[--i] = 95;
             break;
         case 27:
-            g12d0[0] = 0;
+            slots->name_entry[0] = 0;
             return -1;
         case 32:
             if (i && i < 8)
-                g12d0[i++] = 32;
+                slots->name_entry[i++] = 32;
             break;
         default:
             if (c < 256 && (islower((unsigned char)c) || isdigit((unsigned char)c) || isspace((unsigned char)c)) && i < 8) {
                 if (!i)
                     c = toupper(c);
-                g12d0[i++] = (dos_char)c;
+                slots->name_entry[i++] = (dos_char)c;
             }
         }
     }
@@ -232,12 +234,13 @@ dos_int confirm_quit_dialog(void)
  */
 dos_int player_slot_add_run(void)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int rc, flag;
     dos_int sv;
 
-    if (slot_used_count == 10) {
+    if (slots->used == 10) {
         dialog_run(&dialog_player_name_full);
-        slot_select_error = 2;
+        slots->selection_error = 2;
         return -2;
     }
     flag = keyboard_chain_active();
@@ -255,20 +258,20 @@ dos_int player_slot_add_run(void)
     if (!flag) keyboard_chain_disable();
     keyboard_buffer_drain();
     if (rc > -1) {
-        rc = slot_used_count;
-        setmem(&slot_table[rc], 0x1b, 0);
-        if ((slot_table[rc].flags = (dos_char)player_type_select()) != 0) {
-            slot_table[rc].state = 4;
-            slot_table[rc].value = 1;
-            slot_table[rc].sound = sound_enabled;
-            slot_table[rc].music = music_enabled;
-            if (slot_table[rc].flags == 0x10) slot_table[rc].option = 1;
-            slot_table[rc].pending = -1;
-            strcpy((char *)slot_table[rc].text, (char *)g12d0);
+        rc = slots->used;
+        setmem(&slots->active[rc], 0x1b, 0);
+        if ((slots->active[rc].flags = (dos_char)player_type_select()) != 0) {
+            slots->active[rc].state = 4;
+            slots->active[rc].value = 1;
+            slots->active[rc].sound = game_active_session()->sound.effects_enabled;
+            slots->active[rc].music = game_active_session()->sound.music_enabled;
+            if (slots->active[rc].flags == 0x10) slots->active[rc].option = 1;
+            slots->active[rc].pending = -1;
+            strcpy((char *)slots->active[rc].text, (char *)slots->name_entry);
         } else {
-            slot_select_error = 1; rc = -2;
+            slots->selection_error = 1; rc = -2;
         }
-    } else if (slot_used_count != 0) { slot_select_error = 1; rc = -2; }
+    } else if (slots->used != 0) { slots->selection_error = 1; rc = -2; }
     return rc;
 }
 
@@ -278,6 +281,7 @@ dos_int player_slot_add_run(void)
  */
 dos_int slot_list_select_loop(void)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int old, del_result;
     dos_char buffer[200];
     dos_int selected, count;
@@ -285,27 +289,27 @@ dos_int slot_list_select_loop(void)
     /* g13b8 is now `#define g13b8 (dialog_slot_delete_confirm.text)`
      * (game_data.h); no local extern needed. */
 
-    if (slot_select_error == 1) { selected = slot_used_count; count = selected + 1; } else { selected = 0; count = slot_used_count; }
+    if (slots->selection_error == 1) { selected = slots->used; count = selected + 1; } else { selected = 0; count = slots->used; }
     while (1) {
         slot_row_highlight(old = selected); keyboard_buffer_drain();
         switch (menu_wait_key_animated()) {
         case 0x150: ++selected; selected %= count; break;
         case 0x148: --selected; selected = (selected + count) % count; break;
         case 27:
-            slot_row_highlight(old); if (slot_select_error == 1) return -1;
-            slot_select_error = 1; return -2;
+            slot_row_highlight(old); if (slots->selection_error == 1) return -1;
+            slots->selection_error = 1; return -2;
         case 13:
             slot_row_highlight(old);
-            if (selected == slot_used_count) { slot_select_error = 0; return -2; }
-            else if (slot_select_error == 2) {
-                str_concat_far_list(buffer, g12e5, (dos_char *)(slot_table + selected), g1356, (dos_char *)0);
+            if (selected == slots->used) { slots->selection_error = 0; return -2; }
+            else if (slots->selection_error == 2) {
+                str_concat_far_list(buffer, g12e5, (dos_char *)(slots->active + selected), g1356, (dos_char *)0);
                 g13b8 = buffer;
-                if ((del_result = dialog_run(&dialog_slot_delete_confirm)) >= 0) { slot_select_error = 1; if (del_result) slot_delete(selected); }
+                if ((del_result = dialog_run(&dialog_slot_delete_confirm)) >= 0) { slots->selection_error = 1; if (del_result) slot_delete(selected); }
                 return -2;
             }
             return selected;
         case 18:
-            if (slot_select_error == 1) { slot_select_error = 2; slot_row_highlight(old); return -2; }
+            if (slots->selection_error == 1) { slots->selection_error = 2; slot_row_highlight(old); return -2; }
         }
         slot_row_highlight(old);
     }
@@ -316,39 +320,41 @@ dos_int slot_list_select_loop(void)
  */
 dos_int slot_menu_run(void)
 {
+    struct surface_state *surface = &game_active_session()->surface;
+    struct slot_state *slots = &game_active_session()->slots;
     EMPIRES_TRACE("slot_menu_run");
     dos_int y, saved;
     dos_int selected, i;
 
     saved = keyboard_chain_active(); menu_list_disable(); sound_stop_reset(); sound_voices_reset();
-    music_track_handle = -1; sound_start(); g98 = 0; g9a = 159; slot_menu_draw_header();
-    gfx_blit_bitmap(0, 200, ui_gfx_shadow_a); gfx_color_select(0); slot_used_count = slot_find_free();
+    game_active_session()->sound.track_record = -1; sound_start(); surface->clip_left_pair = 0; surface->clip_right_pair = 159; slot_menu_draw_header();
+    gfx_blit_bitmap(0, 200, game_active_session()->archive.decoded); gfx_color_select(0); slots->used = slot_find_free();
     y = 249;
-    for (i = 0; i < slot_used_count; i++) slot_row_draw(slot_table + i, y += 11, 1);
+    for (i = 0; i < slots->used; i++) slot_row_draw(slots->active + i, y += 11, 1);
     anim_step_loop(0, 200, 320, 200, 0, 0);
-    gfx_blit_bitmap(0, 200, ui_gfx_shadow_a); slot_select_error = 1; keyboard_chain_enable();
+    gfx_blit_bitmap(0, 200, game_active_session()->archive.decoded); slots->selection_error = 1; keyboard_chain_enable();
     do {
-        if (!(slot_used_count = slot_find_free())) slot_select_error = 0;
+        if (!(slots->used = slot_find_free())) slots->selection_error = 0;
         keyboard_buffer_drain(); slot_list_draw();
-        if (slot_select_error) selected = slot_list_select_loop(); else selected = player_slot_add_run();
+        if (slots->selection_error) selected = slot_list_select_loop(); else selected = player_slot_add_run();
         if (selected == -1 && dialog_run(&g139d) != 1) selected = -2;
     } while (selected < -1);
     slot_table_save(); if (!saved) keyboard_chain_disable(); gfx_color_select(1);
     gfx_clear_rect(0, 0, 320, 200); gfx_box(0, 0, 320, 200);
-    g98 = 4; g9a = 155;
-    sound_enabled = slot_table[selected].sound;
-    music_enabled = slot_table[selected].music;
-    sound_request_count_dec(); return current_slot = selected;
+    surface->clip_left_pair = 4; surface->clip_right_pair = 155;
+    game_active_session()->sound.effects_enabled = slots->active[selected].sound;
+    game_active_session()->sound.music_enabled = slots->active[selected].music;
+    sound_request_count_dec(); return slots->selected = selected;
 }
 
 /* ---- F_ACE7 (original code at 0xACE7) ---- */
 dos_int slot_is_new_game(void)
 {
-    return (slot_table[current_slot].flags & 0x20) == 0x20;
+    return (game_active_session()->slots.active[game_active_session()->slots.selected].flags & 0x20) == 0x20;
 }
 
 /* ---- F_AD0E (original code at 0xAD0E) ---- */
 dos_char slot_flags_get(void)
 {
-    return slot_table[current_slot].flags;
+    return game_active_session()->slots.active[game_active_session()->slots.selected].flags;
 }

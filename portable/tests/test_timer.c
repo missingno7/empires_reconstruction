@@ -11,6 +11,7 @@
  * this test never calls timer_irq_install()/timer_irq_restore(), so none of
  * the three stand-in bodies are exercised at runtime.
  */
+#include "game_session.h"
 #include "timer.h"
 #include "game_wait.h"
 
@@ -31,57 +32,57 @@ static int s_failures = 0;
 
 static void test_tick_stepping(void)
 {
-    timer_ticks = 0;
+    game_active_session()->clock.ticks = 0;
     timer_service_tick();
-    CHECK(timer_ticks == 1);
+    CHECK(game_active_session()->clock.ticks == 1);
     timer_service_tick();
     timer_service_tick();
-    CHECK(timer_ticks == 3);
+    CHECK(game_active_session()->clock.ticks == 3);
 }
 
 static void test_wait_ticks_advances(void)
 {
-    timer_ticks = 100;
+    game_active_session()->clock.ticks = 100;
     timer_wait_ticks(5); /* manual mode: steps timer_service_tick() 5 times */
-    CHECK(timer_ticks == 105);
+    CHECK(game_active_session()->clock.ticks == 105);
 }
 
 static void test_wait_ticks_zero(void)
 {
-    timer_ticks = 50;
+    game_active_session()->clock.ticks = 50;
     timer_wait_ticks(0); /* deadline already met: must not tick at all */
-    CHECK(timer_ticks == 50);
+    CHECK(game_active_session()->clock.ticks == 50);
 }
 
 static void pump_deadline(void *context, const struct game_wait_request *request)
 {
     struct game_wait_request *observed = context;
     *observed = *request;
-    while (timer_ticks < request->target)
+    while (game_active_session()->clock.ticks < request->target)
         timer_service_tick();
 }
 
 static void test_host_services_wait(void)
 {
     struct game_wait_request observed = {0};
-    timer_ticks = 100;
+    game_active_session()->clock.ticks = 100;
     game_host_set_wait_handler(pump_deadline, &observed);
     timer_wait_ticks(5);
     game_host_set_wait_handler(NULL, NULL);
     CHECK(observed.reason == GAME_WAIT_DEADLINE);
     CHECK(observed.tick == 100);
     CHECK(observed.target == 105);
-    CHECK(timer_ticks == 105);
+    CHECK(game_active_session()->clock.ticks == 105);
 }
 
 static void test_deadline_arm_wait_reached(void)
 {
-    timer_ticks = 10;
+    game_active_session()->clock.ticks = 10;
     timer_deadline_arm(4);
-    CHECK(gc0d0 == 14);
+    CHECK(game_active_session()->clock.deadline == 14);
     CHECK(timer_deadline_reached() == 0);
     timer_deadline_wait();
-    CHECK(timer_ticks == 14);
+    CHECK(game_active_session()->clock.ticks == 14);
     CHECK(timer_deadline_reached() == 1);
 }
 
@@ -92,13 +93,13 @@ static void test_deadline_arm_wait_reached(void)
  * the past. */
 static void test_sign_extension_negative_n(void)
 {
-    timer_ticks = 1000;
+    game_active_session()->clock.ticks = 1000;
     timer_wait_ticks(-5); /* deadline = 995, already passed: must return without ticking */
-    CHECK(timer_ticks == 1000);
+    CHECK(game_active_session()->clock.ticks == 1000);
 
-    timer_ticks = 2000;
+    game_active_session()->clock.ticks = 2000;
     timer_deadline_arm(-3);
-    CHECK(gc0d0 == 1997);
+    CHECK(game_active_session()->clock.deadline == 1997);
     CHECK(timer_deadline_reached() == 1);
 }
 
@@ -114,17 +115,17 @@ static void test_wraparound_near_0xffffffff(void)
     /* Pure compare semantics: in manual mode a polled deadline also
      * advances one tick (deterministic replays), so check with manual off. */
     timer_service_set_manual(false);
-    timer_ticks = 0xFFFFFFF0u;
+    game_active_session()->clock.ticks = 0xFFFFFFF0u;
     timer_deadline_arm(0x20);
-    CHECK(gc0d0 == 0x10u); /* 0xFFFFFFF0 + 0x20 wraps past 0 */
+    CHECK(game_active_session()->clock.deadline == 0x10u); /* 0xFFFFFFF0 + 0x20 wraps past 0 */
     CHECK(timer_deadline_reached() == 1); /* "before" real elapse: still reports reached (quirk) */
 
-    timer_ticks = 0xFFFFFFFFu;
+    game_active_session()->clock.ticks = 0xFFFFFFFFu;
     CHECK(timer_deadline_reached() == 1); /* "after" advancing further, still short of the real +0x20: still reached */
 
-    timer_ticks = 0x00000005u; /* counter has now wrapped past 0 */
+    game_active_session()->clock.ticks = 0x00000005u; /* counter has now wrapped past 0 */
     CHECK(timer_deadline_reached() == 0); /* genuinely not caught up to gc0d0=0x10 yet */
-    timer_ticks = 0x00000010u;
+    game_active_session()->clock.ticks = 0x00000010u;
     CHECK(timer_deadline_reached() == 1); /* genuinely caught up */
     timer_service_set_manual(true);
 }

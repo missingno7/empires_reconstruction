@@ -18,15 +18,16 @@
 dos_int dialog_list_pick(dos_int a, dos_int n, dos_char *p)
 {
     dos_char *q;
+    dos_char *pages[3];
     dos_int i, r;
 
     resource_load_record_alloc(64, (uint8_t **)&q);
     for (i = 0; i < n; i++)
-        gc5ce[i] = q + ((dos_int *)q + a)[i] + 2;
-    g22f0.title = p;
-    g22f0.count = (dos_char)n;
-    r = dialog_list_run(&g22f0);
-    free(q);
+        pages[i] = q + dos_rd16((const uint8_t *)q + 2 * (a + i)) + 2;
+    struct input dialog = {.title = p, .flag = 0, .records = pages,
+                           .count = (dos_char)n, .a = 11, .b = 14, .c = 285, .d = 11};
+    r = dialog_list_run(&dialog);
+    game_free(q);
     return r;
 }
 

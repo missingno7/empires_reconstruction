@@ -67,7 +67,7 @@ dos_int shadow_bitmap_hit_test(dos_int x, dos_int y, dos_int w)
     x8 = x8 - 1;   /* the `dec ax` that happens after col_count is computed */
     offset = (dos_uint)(y8 * 38 + x8);
 
-    si = (const dos_uchar *)board_records + offset;
+    si = (const dos_uchar *)game_active_session()->board.room + offset;
 #ifdef EMPIRES_ROUTE_OBSERVERS
     route_board_probe(false, si, col_count);
 #endif

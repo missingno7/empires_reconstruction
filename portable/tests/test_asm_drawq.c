@@ -37,7 +37,7 @@ static void check(const char *test, int cond, const char *what)
 
 /* Flat byte view of g2380 (dos_char[23][130], 2990 bytes) -- same
  * flattening asm_drawq.c itself performs; see that file for why. */
-static dos_char *g2380_flat(void) { return &g2380[0][0]; }
+static dos_char *g2380_flat(void) { return game_active_session()->board.object_markers; }
 
 /* Writes a minimal 1x1-pixel VGA bitmap (asm_drawq.h's left-cap/middle-
  * tile/right-cap shape) at g2380 flat offset `flat_off`, whose one packed
@@ -59,12 +59,12 @@ static void write_marker_bitmap(dos_uint flat_off, dos_uchar marker)
 
 static void set_permissive_clip(void)
 {
-    g94 = -1; g96 = 500; g98 = -1; g9a = 500; /* effectively unclipped (test_gfx.c convention) */
+    game_active_session()->surface.clip_top = -1; game_active_session()->surface.clip_bottom = 500; game_active_session()->surface.clip_left_pair = -1; game_active_session()->surface.clip_right_pair = 500; /* effectively unclipped (test_gfx.c convention) */
 }
 
 static int count_marker_in_row(dos_int row, dos_uchar marker)
 {
-    const uint8_t *p = g3924[(dos_uint)row];
+    const uint8_t *p = game_active_session()->surface.rows[(dos_uint)row];
     int n = 0, i;
     for (i = 0; i < GFX_ROW_BYTES_VGA; i++)
         if (p[i] == marker) n++;
@@ -73,12 +73,12 @@ static int count_marker_in_row(dos_int row, dos_uchar marker)
 
 static void setup(void)
 {
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 0, (size_t)gfx_row_bytes() * GFX_ROWS);
     set_permissive_clip();
-    gbc = 0; /* skip the dirty-rect append path (portable/gfx's own concern, not this module's) */
-    memset(g2380, 0, sizeof g2380);
+    game_active_session()->surface.queue_dirty = 0; /* skip the dirty-rect append path (portable/gfx's own concern, not this module's) */
+    memset(game_active_session()->board.object_markers, 0, sizeof game_active_session()->board.object_markers);
 }
 
 static void teardown(void)
@@ -151,14 +151,14 @@ static void test_highlighted_shifts_y_and_restores_g96(void)
     list[0] = 1;
     make_record(&list[1], 2, 5 /* x_lo */, 1, 0);
 
-    g96 = 0x1234 & 0x7fff; /* sentinel unequal to both 0x190 and 0x9f, to prove a literal restore, not save/restore */
+    game_active_session()->surface.clip_bottom = 0x1234 & 0x7fff; /* sentinel unequal to both 0x190 and 0x9f, to prove a literal restore, not save/restore */
 
     draw_queue_render_list(list, 1 /* highlighted */);
 
     /* y = x_lo(5) + 0xB8 = 0xBD = 189, NOT row 5. */
     check(t, count_marker_in_row(189, 0x77) == 2, "highlighted render must draw at y = record.x_lo + 0xB8");
     check(t, count_marker_in_row(5, 0x77) == 0, "highlighted render must NOT draw at the unshifted y");
-    check(t, g96 == 0x9f, "highlighted render must restore g96 to the literal 0x9F on exit, not a saved prior value");
+    check(t, game_active_session()->surface.clip_bottom == 0x9f, "highlighted render must restore g96 to the literal 0x9F on exit, not a saved prior value");
 
     teardown();
 }

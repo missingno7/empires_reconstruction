@@ -15,6 +15,7 @@
  * Not-yet-ported callees (sound_effects_toggle, menu_list_active,
  * menu_loop_run) are stubbed in keyboard_stubs.c.
  */
+#include "game_session.h"
 #include "input.h"
 #include "game_wait.h"
 #include <stdio.h>
@@ -32,27 +33,13 @@ extern void    sound_effects_toggle(void);
 extern dos_int menu_list_active(void);
 extern void    menu_loop_run(dos_int index);
 
-/* ---- BIOS-style keystroke FIFO ---- */
-#define KBD_FIFO_CAP 15  /* the historical BIOS ring holds 15 usable entries */
-
-typedef struct {
-    uint8_t ascii;
-    uint8_t scan;
-} kbd_fifo_entry;
-
-static kbd_fifo_entry s_fifo[KBD_FIFO_CAP];
-static int            s_fifo_head;   /* index of the oldest entry */
-static int            s_fifo_count;
-static sync_mutex     s_fifo_mutex;
-static sync_cond      s_fifo_cond;
-static bool           s_fifo_ready;  /* mutex/cond lazily initialized */
-
 static void fifo_ensure_init(void)
 {
-    if (!s_fifo_ready) {
-        sync_mutex_init(&s_fifo_mutex);
-        sync_cond_init(&s_fifo_cond);
-        s_fifo_ready = true;
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
+    if (!keyboard->fifo_ready) {
+        sync_mutex_init(&keyboard->fifo_mutex);
+        sync_cond_init(&keyboard->fifo_cond);
+        keyboard->fifo_ready = true;
     }
 }
 
@@ -74,32 +61,34 @@ static bool bios_is_modifier(uint8_t scan)
 
 static void fifo_push(uint8_t ascii, uint8_t scan)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     fifo_ensure_init();
-    sync_mutex_lock(&s_fifo_mutex);
-    if (s_fifo_count < KBD_FIFO_CAP) {
-        int tail = (s_fifo_head + s_fifo_count) % KBD_FIFO_CAP;
-        s_fifo[tail].ascii = ascii;
-        s_fifo[tail].scan = scan;
-        s_fifo_count++;
-        sync_cond_signal(&s_fifo_cond);
+    sync_mutex_lock(&keyboard->fifo_mutex);
+    if (keyboard->fifo_count < KBD_FIFO_CAP) {
+        int tail = (keyboard->fifo_head + keyboard->fifo_count) % KBD_FIFO_CAP;
+        keyboard->fifo[tail].ascii = ascii;
+        keyboard->fifo[tail].scan = scan;
+        keyboard->fifo_count++;
+        sync_cond_signal(&keyboard->fifo_cond);
     }
-    sync_mutex_unlock(&s_fifo_mutex);
+    sync_mutex_unlock(&keyboard->fifo_mutex);
 }
 
 /* Non-blocking peek at the head entry (BIOS INT 16h AH=1: report, don't
  * consume). */
 static bool fifo_peek(uint8_t *ascii, uint8_t *scan)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     bool got;
 
     fifo_ensure_init();
-    sync_mutex_lock(&s_fifo_mutex);
-    got = s_fifo_count > 0;
+    sync_mutex_lock(&keyboard->fifo_mutex);
+    got = keyboard->fifo_count > 0;
     if (got) {
-        *ascii = s_fifo[s_fifo_head].ascii;
-        *scan = s_fifo[s_fifo_head].scan;
+        *ascii = keyboard->fifo[keyboard->fifo_head].ascii;
+        *scan = keyboard->fifo[keyboard->fifo_head].scan;
     }
-    sync_mutex_unlock(&s_fifo_mutex);
+    sync_mutex_unlock(&keyboard->fifo_mutex);
     return got;
 }
 
@@ -107,28 +96,30 @@ static bool fifo_peek(uint8_t *ascii, uint8_t *scan)
  * is ready). */
 static bool fifo_pop(uint8_t *ascii, uint8_t *scan)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     bool got;
 
     fifo_ensure_init();
-    sync_mutex_lock(&s_fifo_mutex);
-    got = s_fifo_count > 0;
+    sync_mutex_lock(&keyboard->fifo_mutex);
+    got = keyboard->fifo_count > 0;
     if (got) {
-        *ascii = s_fifo[s_fifo_head].ascii;
-        *scan = s_fifo[s_fifo_head].scan;
-        s_fifo_head = (s_fifo_head + 1) % KBD_FIFO_CAP;
-        s_fifo_count--;
+        *ascii = keyboard->fifo[keyboard->fifo_head].ascii;
+        *scan = keyboard->fifo[keyboard->fifo_head].scan;
+        keyboard->fifo_head = (keyboard->fifo_head + 1) % KBD_FIFO_CAP;
+        keyboard->fifo_count--;
     }
-    sync_mutex_unlock(&s_fifo_mutex);
+    sync_mutex_unlock(&keyboard->fifo_mutex);
     return got;
 }
 
 static void fifo_reset(void)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     fifo_ensure_init();
-    sync_mutex_lock(&s_fifo_mutex);
-    s_fifo_head = 0;
-    s_fifo_count = 0;
-    sync_mutex_unlock(&s_fifo_mutex);
+    sync_mutex_lock(&keyboard->fifo_mutex);
+    keyboard->fifo_head = 0;
+    keyboard->fifo_count = 0;
+    sync_mutex_unlock(&keyboard->fifo_mutex);
 }
 
 /* Block the game thread until the FIFO is non-empty.  keyboard_read_
@@ -138,30 +129,28 @@ static void fifo_reset(void)
 /* Diagnostic counter: bumped whenever the game asks for a key and the FIFO
  * is empty (a blocking wait or an empty poll).  Scripted-input drivers use
  * it to inject the next key only once the game is actually waiting. */
-volatile uint32_t input_empty_reads;
-volatile int input_blocked;
-
 void input_platform_wait_key(void)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     fifo_ensure_init();
-    sync_mutex_lock(&s_fifo_mutex);
-    if (s_fifo_count == 0)
-        input_empty_reads++;
-    input_blocked = 1;
-    while (s_fifo_count == 0) {
+    sync_mutex_lock(&keyboard->fifo_mutex);
+    if (keyboard->fifo_count == 0)
+        keyboard->empty_reads++;
+    keyboard->blocked = 1;
+    while (keyboard->fifo_count == 0) {
         if (timer_service_is_manual()) {
             /* Deterministic replay: the historical INT 16h wait let the
              * timer keep running; advance virtual time (and let the tick
              * observer inject scripted keys) instead of sleeping. */
-            sync_mutex_unlock(&s_fifo_mutex);
+            sync_mutex_unlock(&keyboard->fifo_mutex);
             timer_service_tick();
-            sync_mutex_lock(&s_fifo_mutex);
+            sync_mutex_lock(&keyboard->fifo_mutex);
             continue;
         }
-        sync_cond_wait(&s_fifo_cond, &s_fifo_mutex);
+        sync_cond_wait(&keyboard->fifo_cond, &keyboard->fifo_mutex);
     }
-    input_blocked = 0;
-    sync_mutex_unlock(&s_fifo_mutex);
+    keyboard->blocked = 0;
+    sync_mutex_unlock(&keyboard->fifo_mutex);
 }
 
 /* ---- F_699E: keyboard_irq_handler, translated literally ----
@@ -172,30 +161,31 @@ void input_platform_wait_key(void)
  * of src/KEYBOARD.C. */
 void input_key_event(uint8_t scancode, bool down, uint8_t ascii)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     uint8_t scan = (uint8_t)(scancode | (down ? 0x00 : 0x80));
     dos_int dn = (dos_int)(down ? 1 : 0);
     int handled = 1;
 
     switch (scan & 0x7f) {
-    case 0x58: if (!g856) break;
+    case 0x58: if (!keyboard->keypad_aliases) break;
         /* fall through */
-    case 0x47: key_up_held = key_up_left_held = dn; if (scan & 0x80) key_up_released = 1; break;
-    case 0x49: key_up_held = key_up_right_held = dn; if (scan & 0x80) key_up_released = 1; break;
-    case 0x29: if (!g856) break;
+    case 0x47: keyboard->up = keyboard->left = dn; if (scan & 0x80) keyboard->up_released = 1; break;
+    case 0x49: keyboard->up = keyboard->right = dn; if (scan & 0x80) keyboard->up_released = 1; break;
+    case 0x29: if (!keyboard->keypad_aliases) break;
         /* fall through */
-    case 0x48: key_up_held = dn; if (scan & 0x80) key_up_released = 1; break;
-    case 0x2b: if (!g856) break;
+    case 0x48: keyboard->up = dn; if (scan & 0x80) keyboard->up_released = 1; break;
+    case 0x2b: if (!keyboard->keypad_aliases) break;
         /* fall through */
-    case 0x4b: key_up_left_held = dn; break;
-    case 0x4e: if (!g856) break;
+    case 0x4b: keyboard->left = dn; break;
+    case 0x4e: if (!keyboard->keypad_aliases) break;
         /* fall through */
-    case 0x4d: key_up_right_held = dn; break;
-    case 0x4a: if (!g856) break;
+    case 0x4d: keyboard->right = dn; break;
+    case 0x4a: if (!keyboard->keypad_aliases) break;
         /* fall through */
-    case 0x50: gb6a = dn; break;
+    case 0x50: keyboard->down = dn; break;
     case 0x46: case 0x54: break;
-    case 0x1f: if (gb74 && dn) sound_effects_toggle(); else handled = 0; break;
-    case 0x1d: gb74 = dn; /* fallthrough */
+    case 0x1f: if (keyboard->control && dn) sound_effects_toggle(); else handled = 0; break;
+    case 0x1d: keyboard->control = dn; /* fallthrough */
     default: handled = 0; break;
     }
 
@@ -205,15 +195,15 @@ void input_key_event(uint8_t scancode, bool down, uint8_t ascii)
      * key never reaches the buffer.  We have no real BIOS to chain to, so
      * "chain" here means "push into our own FIFO" -- break events are
      * excluded explicitly since the BIOS never buffers a break. */
-    if ((!handled || keyboard_state[0]) && down && !bios_is_modifier(scancode)) {
+    if ((!handled || keyboard->chain) && down && !bios_is_modifier(scancode)) {
         fifo_push(ascii, scancode);
     }
 }
 
 /* ---- F_6990 / F_6997 / F_6B74 ---- */
-void keyboard_chain_enable(void)  { keyboard_state[0] = 1; }
-void keyboard_chain_disable(void) { keyboard_state[0] = 0; }
-dos_int keyboard_chain_active(void) { return keyboard_state[0]; }
+void keyboard_chain_enable(void)  { game_active_session()->keyboard.chain = 1; }
+void keyboard_chain_disable(void) { game_active_session()->keyboard.chain = 0; }
+dos_int keyboard_chain_active(void) { return game_active_session()->keyboard.chain; }
 
 /* ---- F_695E / F_697D ----
  * No real IRQ vector to save/restore here.  Install resets the level/edge
@@ -221,13 +211,14 @@ dos_int keyboard_chain_active(void) { return keyboard_state[0]; }
  * restore just empties the FIFO (there is nothing else to undo). */
 void keyboard_irq_install(void)
 {
-    key_up_held = 0;
-    key_up_left_held = 0;
-    key_up_right_held = 0;
-    key_up_released = 0;
-    gb6a = 0;
-    keyboard_state[0] = 0;
-    keyboard_state[1] = 0;
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
+    keyboard->up = 0;
+    keyboard->left = 0;
+    keyboard->right = 0;
+    keyboard->up_released = 0;
+    keyboard->down = 0;
+    keyboard->chain = 0;
+    keyboard->control = 0;
     fifo_reset();
 }
 
@@ -274,12 +265,13 @@ bool keyboard_peek_ascii(uint8_t wanted)
 
 bool input_action_held(game_action action)
 {
+    struct keyboard_state *keyboard = &game_active_session()->keyboard;
     switch (action) {
-    case INPUT_UP:          return key_up_held != 0;
-    case INPUT_RIGHT:       return key_up_right_held != 0;
-    case INPUT_LEFT:        return key_up_left_held != 0;
-    case INPUT_DOWN:        return gb6a != 0;
-    case INPUT_UP_RELEASED: return key_up_released != 0;
+    case INPUT_UP:          return keyboard->up != 0;
+    case INPUT_RIGHT:       return keyboard->right != 0;
+    case INPUT_LEFT:        return keyboard->left != 0;
+    case INPUT_DOWN:        return keyboard->down != 0;
+    case INPUT_UP_RELEASED: return keyboard->up_released != 0;
     }
     return false;
 }
@@ -293,7 +285,7 @@ dos_int keyboard_poll_nonblocking(void)
     uint8_t ascii, scan;
 
     if (!fifo_peek(&ascii, &scan)) {
-        input_empty_reads++;
+        game_active_session()->keyboard.empty_reads++;
         return 0;
     }
     if (ascii != 0) {

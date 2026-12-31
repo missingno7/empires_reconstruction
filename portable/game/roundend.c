@@ -10,11 +10,12 @@
 
 static void roundend_marker_show(const struct round_trial *trial, dos_int n, dos_int j)
 {
+    struct archive_state *archive = &game_active_session()->archive;
     const struct score_position panel = score_position_get(n);
     score_panel_clear();
     if (n == trial->marker_panel && trial->marker_revealed == 0) {
         gfx_color_select(5);
-        gfx_blit_image(panel.x, panel.y, ui_gfx_shadow_a + dos_rd16(ui_gfx_shadow_a + 0x122) + 2);
+        gfx_blit_image(panel.x, panel.y, archive->decoded + dos_rd16(archive->decoded + 0x122) + 2);
         gfx_color_select(0);
     } else {
         static void (*const draw[])(struct score_position) = {
@@ -22,7 +23,7 @@ static void roundend_marker_show(const struct round_trial *trial, dos_int n, dos
             score_panel_draw, f99a2, f9962,
         };
         const struct round_script *script = &round_scripts[trial->script_index];
-        gfx_blit_image(0, 0x168, ui_gfx_shadow_a + dos_rd16(ui_gfx_shadow_a + 2 * script->markers[j].bitmap) + 2);
+        gfx_blit_image(0, 0x168, archive->decoded + dos_rd16(archive->decoded + 2 * script->markers[j].bitmap) + 2);
         draw[script->markers[j].painter](panel);
     }
 }

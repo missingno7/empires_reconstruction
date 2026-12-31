@@ -20,6 +20,7 @@
  * are new each frame and 8 drop off the tail.  Tagged by age, the presenter
  * grows the head and shortens the tail progressively instead of lerping.
  */
+#include "game_session.h"
 #include "gfx_tween.h"
 #include "gfx.h"
 #include "gfx_drivers.h"
@@ -29,7 +30,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-int gfx_tween_tag;
 static bool s_debug;             /* EMPIRES_TWEEN_DEBUG: log publishes and draws */
 
 #define TWEEN_MAX_OPS   128
@@ -148,7 +148,7 @@ static void reset_state_locked(void)
     if (s_base) s_base->valid = false;
     if (s_slots) memset(s_slots, 0, sizeof(s_slots[0]) * TWEEN_SLOTS);
     s_first_newer_ms = -1.0;
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
 }
 
 void gfx_tween_set_enabled(bool enabled)
@@ -209,7 +209,7 @@ void gfx_tween_presenter_resume(void)
 
 void gfx_tween_scene_reset(void)
 {
-    if (!s_lock_init)
+    if (!game_is_standalone() || !s_lock_init)
         return;
 
     sync_mutex_lock(&s_lock);
@@ -227,7 +227,7 @@ void gfx_tween_scene_reset(void)
     s_ring_head = s_ring_count = 0;
     if (++s_scene_generation == 0)
         s_scene_generation = 1;
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
     sync_mutex_unlock(&s_lock);
 }
 
@@ -259,7 +259,7 @@ static void capture_under(uint8_t *dst, uint16_t yv, uint16_t rows, uint16_t xb,
     for (uint16_t r = 0; r < rows; r++) {
         uint16_t row = (uint16_t)(yv + r);
         if (row < GFX_ROWS && (unsigned)xb + wb <= 0x140u)
-            memcpy(dst + (size_t)r * wb, g3924[row] + xb, wb);
+            memcpy(dst + (size_t)r * wb, game_active_session()->surface.rows[row] + xb, wb);
         else
             memset(dst + (size_t)r * wb, 0, wb);
     }
@@ -268,6 +268,7 @@ static void capture_under(uint8_t *dst, uint16_t yv, uint16_t rows, uint16_t xb,
 void gfx_tween_capture_copy_rect(int tag, dos_int x, dos_int y, const uint8_t *bitmap,
                                  dos_int flip, const struct vga_copy_clip *clip)
 {
+    struct surface_state *surface = &game_active_session()->surface;
     struct tween_frame *f = s_staging;
     struct tween_op *op;
     size_t bitmap_len;
@@ -298,7 +299,7 @@ void gfx_tween_capture_copy_rect(int tag, dos_int x, dos_int y, const uint8_t *b
     op->kind = TW_COPY_RECT;
     op->x = x; op->y = y; op->n = 0;
     op->flip = flip;
-    op->c94 = g94; op->c96 = g96; op->c98 = g98; op->c9a = g9a;
+    op->c94 = surface->clip_top; op->c96 = surface->clip_bottom; op->c98 = surface->clip_left_pair; op->c9a = surface->clip_right_pair;
     op->color = 0;
     f->nops++;
 }
@@ -372,7 +373,7 @@ void gfx_tween_frame_publish(double now_ms, double deadline_ms, uint32_t vram_ge
 
     if (!s_enabled || !f)
         return;
-    memcpy(f->vram, gfx_vram, sizeof f->vram);
+    memcpy(f->vram, game_active_session()->surface.visible, sizeof f->vram);
     f->publish_ms = now_ms;
     f->deadline_ms = deadline_ms;
     f->generation = vram_generation;

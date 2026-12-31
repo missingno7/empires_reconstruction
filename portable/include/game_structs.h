@@ -95,6 +95,8 @@ struct round_script {
 };
 #pragma pack(pop)
 
+extern const struct round_script round_scripts[40];
+
 /* ---- include/G2FD2.H -----------------------------------------------------
  * ui_panel_glyph_records[]: 2-byte records at DS:2FD2. F_DA66 reads both
  * bytes as glyph indices; F_DD72 reads both as tone-table indices

@@ -11,6 +11,9 @@ add_subdirectory(generated)
 add_subdirectory(rules)
 add_subdirectory(game)
 
+add_executable(empires_headless platform/headless/replay.c)
+target_link_libraries(empires_headless PRIVATE empires_core)
+
 if(EMPIRES_BUILD_APP)
   add_subdirectory(platform/sdl3)
 endif()

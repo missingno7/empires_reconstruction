@@ -10,5 +10,5 @@
 
 dos_int tick_div8(void)
 {
-    return campaign_round_node_cursor / 8;
+    return game_active_session()->campaign.node / 8;
 }

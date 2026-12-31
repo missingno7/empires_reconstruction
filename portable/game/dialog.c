@@ -12,6 +12,9 @@
 #include "game.h"
 #include "trace.h"
 
+/* Published only for the standalone debug geometry fixture. */
+dos_int dialog_box_w;
+
 /* ---- F_7D91 (original code at 0x7D91) ---- */
 dos_int dialog_draw_panel(struct gc0fe_record *p)
 {
@@ -30,8 +33,8 @@ dos_int dialog_draw_panel(struct gc0fe_record *p)
      * the real outer width first, then shift only the submenu when the
      * requested tab position would put its frame past the 320px viewport. */
     dialog_layout(&q);
-    if (q.cx + dialog_box_w > 320)
-        q.cx = 320 - dialog_box_w;
+    if (q.cx + game_active_session()->dialog.width > 320)
+        q.cx = 320 - game_active_session()->dialog.width;
     if (q.cx < 0)
         q.cx = 0;
     dialog_draw(&q, 1);
@@ -46,13 +49,15 @@ void menu_list_source_set_default(void)
        menu_list_source_set/gc0fe want its ADDRESS, reinterpreted as a
        byte pointer, exactly as menulist.c's `g0fecat` macro casts it
        back to `struct gc0fe_catalog *` (== `struct menu_catalog *`). */
-    menu_list_source_set((dos_char *)&g0d36);
+    static const struct menu_catalog hosted = {3, menu_records_0CFA};
+    menu_list_source_set(game_is_standalone() ? &g0d36 : &hosted);
 }
 
 /* ---- F_7DFC (original code at 0x7DFC) ---- */
 void menu_list_source_set_players(void)
 {
-    menu_list_source_set((dos_char *)&g0d78);
+    static const struct menu_catalog hosted = {3, menu_records_0D3C};
+    menu_list_source_set(game_is_standalone() ? &g0d78 : &hosted);
 }
 
 /* ---- F_7E07 (original code at 0x7E07) ----
@@ -82,26 +87,26 @@ void dialog_layout(struct dialog *p)
             q++;
         }
     }
-    dialog_box_h = nlines * 10 + 10;
-    if (p->kind == 2) dialog_box_h -= 2;
+    game_active_session()->dialog.height = nlines * 10 + 10;
+    if (p->kind == 2) game_active_session()->dialog.height -= 2;
     if (p->title == 0) {
-        dialog_box_w = w1 = 0;
+        game_active_session()->dialog.width = w1 = 0;
     } else {
-        dialog_box_h += 14;
-        dialog_box_w = w1 = text_line_width(p->title);
+        game_active_session()->dialog.height += 14;
+        game_active_session()->dialog.width = w1 = text_line_width(p->title);
     }
     switch (p->sub) {
     case 0:
-        dialog_button_str = 0;
+        game_active_session()->dialog.footer = DIALOG_FOOTER_NONE;
         break;
     case 1:
-        dialog_box_h += 13;
-        dialog_button_str = 0x0d7e;
+        game_active_session()->dialog.height += 13;
+        game_active_session()->dialog.footer = DIALOG_FOOTER_BACK;
         s = 0x78;
         break;
     case 2:
-        dialog_box_h += 13;
-        dialog_button_str = 0x0d8b;
+        game_active_session()->dialog.height += 13;
+        game_active_session()->dialog.footer = DIALOG_FOOTER_CONTINUE;
         s = 0x94;
         break;
     }
@@ -109,120 +114,122 @@ void dialog_layout(struct dialog *p)
     case 0:
     case 1:
         if (p->title == 0) {
-            dialog_text_inset_x2 = 4;
-            dialog_text_inset_y = 6;
-            dialog_text_inset_x = 7;
+            game_active_session()->dialog.body_inset_x = 4;
+            game_active_session()->dialog.text_inset_y = 6;
+            game_active_session()->dialog.text_inset_x = 7;
         } else {
-            dialog_text_inset_x2 = 8;
-            dialog_text_inset_y = 4;
-            dialog_text_inset_x = 9;
+            game_active_session()->dialog.body_inset_x = 8;
+            game_active_session()->dialog.text_inset_y = 4;
+            game_active_session()->dialog.text_inset_x = 9;
         }
         break;
     case 2:
     case 3:
-        dialog_text_inset_x2 = 0;
-        dialog_text_inset_y = 2;
-        dialog_text_inset_x = 4;
+        game_active_session()->dialog.body_inset_x = 0;
+        game_active_session()->dialog.text_inset_y = 2;
+        game_active_session()->dialog.text_inset_x = 4;
         break;
     case 4:
-        dialog_text_inset_x2 = 6;
-        dialog_text_inset_y = 4;
-        dialog_text_inset_x = 0xb;
-        dialog_button1_label_off = (dos_char *)DATA_0109D9_NEXT_PAGE;
-        dialog_button1_label_w = 0x78;
-        dialog_button1_label_rows = 0xd;
+        game_active_session()->dialog.body_inset_x = 6;
+        game_active_session()->dialog.text_inset_y = 4;
+        game_active_session()->dialog.text_inset_x = 0xb;
+        game_active_session()->dialog.buttons[0].label = (dos_char *)DATA_0109D9_NEXT_PAGE;
+        game_active_session()->dialog.buttons[0].width = 0x78;
+        game_active_session()->dialog.buttons[0].height = 0xd;
         s = 0x8c;
-        dialog_box_h += dialog_button1_label_rows + 3;
+        game_active_session()->dialog.height += game_active_session()->dialog.buttons[0].height + 3;
         break;
     case 5:
-        dialog_text_inset_x2 = 6;
-        dialog_text_inset_y = 4;
-        dialog_text_inset_x = 0xb;
-        dialog_button1_label_off = (dos_char *)DATA_0109CA_BACK_PAGE;
-        dialog_button2_label_off = (dos_char *)DATA_0109D9_NEXT_PAGE;
-        dialog_button1_label_w = 0x78;
-        dialog_button2_label_w = 0x78;
-        dialog_button1_label_rows = 0xd;
-        dialog_button2_label_rows = 0xd;
+        game_active_session()->dialog.body_inset_x = 6;
+        game_active_session()->dialog.text_inset_y = 4;
+        game_active_session()->dialog.text_inset_x = 0xb;
+        game_active_session()->dialog.buttons[0].label = (dos_char *)DATA_0109CA_BACK_PAGE;
+        game_active_session()->dialog.buttons[1].label = (dos_char *)DATA_0109D9_NEXT_PAGE;
+        game_active_session()->dialog.buttons[0].width = 0x78;
+        game_active_session()->dialog.buttons[1].width = 0x78;
+        game_active_session()->dialog.buttons[0].height = 0xd;
+        game_active_session()->dialog.buttons[1].height = 0xd;
         s = 0x10e;
-        dialog_box_h += dialog_button1_label_rows + 3;
+        game_active_session()->dialog.height += game_active_session()->dialog.buttons[0].height + 3;
         break;
     case 6:
-        dialog_text_inset_x2 = 6;
-        dialog_text_inset_y = 4;
-        dialog_text_inset_x = 0xb;
-        dialog_button1_label_off = (dos_char *)DATA_0109CA_BACK_PAGE;
-        dialog_button2_label_off = (dos_char *)DATA_0109E7_DONE;
-        dialog_button1_label_w = 0x78;
-        dialog_button2_label_w = 0x78;
-        dialog_button1_label_rows = 0xd;
-        dialog_button2_label_rows = 0xd;
+        game_active_session()->dialog.body_inset_x = 6;
+        game_active_session()->dialog.text_inset_y = 4;
+        game_active_session()->dialog.text_inset_x = 0xb;
+        game_active_session()->dialog.buttons[0].label = (dos_char *)DATA_0109CA_BACK_PAGE;
+        game_active_session()->dialog.buttons[1].label = (dos_char *)DATA_0109E7_DONE;
+        game_active_session()->dialog.buttons[0].width = 0x78;
+        game_active_session()->dialog.buttons[1].width = 0x78;
+        game_active_session()->dialog.buttons[0].height = 0xd;
+        game_active_session()->dialog.buttons[1].height = 0xd;
         s = 0x10e;
-        dialog_box_h += dialog_button1_label_rows + 3;
+        game_active_session()->dialog.height += game_active_session()->dialog.buttons[0].height + 3;
         break;
     case 7:
-        dialog_text_inset_x2 = 8;
-        dialog_text_inset_y = 4;
-        dialog_text_inset_x = 4;
-        dialog_button1_label_off = (dos_char *)DATA_0109F0_NO;
-        dialog_button2_label_off = (dos_char *)DATA_0109EC_YES;
-        dialog_button1_label_w = 0x28;
-        dialog_button2_label_w = 0x28;
-        dialog_button1_label_rows = 0xb;
-        dialog_button2_label_rows = 0xb;
+        game_active_session()->dialog.body_inset_x = 8;
+        game_active_session()->dialog.text_inset_y = 4;
+        game_active_session()->dialog.text_inset_x = 4;
+        game_active_session()->dialog.buttons[0].label = (dos_char *)DATA_0109F0_NO;
+        game_active_session()->dialog.buttons[1].label = (dos_char *)DATA_0109EC_YES;
+        game_active_session()->dialog.buttons[0].width = 0x28;
+        game_active_session()->dialog.buttons[1].width = 0x28;
+        game_active_session()->dialog.buttons[0].height = 0xb;
+        game_active_session()->dialog.buttons[1].height = 0xb;
         s = 0x6e;
-        dialog_box_h += dialog_button1_label_rows + 8;
+        game_active_session()->dialog.height += game_active_session()->dialog.buttons[0].height + 8;
         break;
     }
-    if (dialog_box_w < s) dialog_box_w = s;
-    dialog_box_h += dialog_text_inset_y + dialog_text_inset_x;
+    if (game_active_session()->dialog.width < s) game_active_session()->dialog.width = s;
+    game_active_session()->dialog.height += game_active_session()->dialog.text_inset_y + game_active_session()->dialog.text_inset_x;
     if ((d = p->w) == -1) {
         d = text_line_width(p->text);
-        d += dialog_text_inset_x2 * 2;
+        d += game_active_session()->dialog.body_inset_x * 2;
         d += 2;
     }
-    if (dialog_box_w < d) dialog_box_w = d;
-    dialog_box_w += 10;
-    if ((dialog_box_x = p->cx) == -1) dialog_box_x = (0x140 - dialog_box_w) / 2;
-    if ((dialog_box_y = p->cy) == -1) dialog_box_y = (0xc8 - dialog_box_h) / 2;
-    dialog_title_x = (dialog_box_w - 2 - w1) / 2 + dialog_box_x;
-    dialog_button_label_x = (dialog_box_w - 2 - s) / 2 + dialog_box_x;
+    if (game_active_session()->dialog.width < d) game_active_session()->dialog.width = d;
+    game_active_session()->dialog.width += 10;
+    if (game_is_standalone() && gc0e0)
+        dialog_box_w = game_active_session()->dialog.width;
+    if ((game_active_session()->dialog.x = p->cx) == -1) game_active_session()->dialog.x = (0x140 - game_active_session()->dialog.width) / 2;
+    if ((game_active_session()->dialog.y = p->cy) == -1) game_active_session()->dialog.y = (0xc8 - game_active_session()->dialog.height) / 2;
+    game_active_session()->dialog.title_x = (game_active_session()->dialog.width - 2 - w1) / 2 + game_active_session()->dialog.x;
+    game_active_session()->dialog.footer_x = (game_active_session()->dialog.width - 2 - s) / 2 + game_active_session()->dialog.x;
     switch (p->kind) {
     case 0:
     case 1:
     case 2:
     case 3:
-        dialog_button_label_y = dialog_box_y + dialog_box_h - 0x11;
+        game_active_session()->dialog.footer_y = game_active_session()->dialog.y + game_active_session()->dialog.height - 0x11;
         break;
     case 4:
-        dialog_button1_label_x = dialog_box_x + dialog_box_w - 0x88;
-        dialog_divider1_y = dialog_box_y + dialog_box_h - (dialog_button1_label_rows + 7);
+        game_active_session()->dialog.buttons[0].x = game_active_session()->dialog.x + game_active_session()->dialog.width - 0x88;
+        game_active_session()->dialog.buttons[0].y = game_active_session()->dialog.y + game_active_session()->dialog.height - (game_active_session()->dialog.buttons[0].height + 7);
         break;
     case 5:
-        dialog_button1_label_x = dialog_box_x + 14;
-        dialog_button2_label_x = dialog_box_x + dialog_box_w - 0x88;
-        dialog_divider1_y = dialog_divider2_y = dialog_box_y + dialog_box_h - (dialog_button1_label_rows + 7);
+        game_active_session()->dialog.buttons[0].x = game_active_session()->dialog.x + 14;
+        game_active_session()->dialog.buttons[1].x = game_active_session()->dialog.x + game_active_session()->dialog.width - 0x88;
+        game_active_session()->dialog.buttons[0].y = game_active_session()->dialog.buttons[1].y = game_active_session()->dialog.y + game_active_session()->dialog.height - (game_active_session()->dialog.buttons[0].height + 7);
         break;
     case 6:
-        dialog_button1_label_x = dialog_box_x + 14;
-        dialog_button2_label_x = dialog_box_x + dialog_box_w - 0x88;
-        dialog_divider1_y = dialog_divider2_y = dialog_box_y + dialog_box_h - (dialog_button1_label_rows + 7);
+        game_active_session()->dialog.buttons[0].x = game_active_session()->dialog.x + 14;
+        game_active_session()->dialog.buttons[1].x = game_active_session()->dialog.x + game_active_session()->dialog.width - 0x88;
+        game_active_session()->dialog.buttons[0].y = game_active_session()->dialog.buttons[1].y = game_active_session()->dialog.y + game_active_session()->dialog.height - (game_active_session()->dialog.buttons[0].height + 7);
         break;
     case 7:
-        dialog_button_label_y = dialog_box_y + dialog_box_h - 0x11;
-        dialog_button1_label_x = dialog_box_x + dialog_box_w - 0x38;
-        dialog_button2_label_x = dialog_button1_label_x - 0x32;
-        dialog_divider1_y = dialog_divider2_y = dialog_box_y + dialog_box_h - (dialog_button1_label_rows + 0x17);
+        game_active_session()->dialog.footer_y = game_active_session()->dialog.y + game_active_session()->dialog.height - 0x11;
+        game_active_session()->dialog.buttons[0].x = game_active_session()->dialog.x + game_active_session()->dialog.width - 0x38;
+        game_active_session()->dialog.buttons[1].x = game_active_session()->dialog.buttons[0].x - 0x32;
+        game_active_session()->dialog.buttons[0].y = game_active_session()->dialog.buttons[1].y = game_active_session()->dialog.y + game_active_session()->dialog.height - (game_active_session()->dialog.buttons[0].height + 0x17);
         break;
     }
     switch (p->kind) {
     case 5:
     case 6:
     case 7:
-        dialog_button2_label_cx = (dialog_button2_label_w - text_line_width(dialog_button2_label_off)) / 2 + dialog_button2_label_x;
+        game_active_session()->dialog.buttons[1].label_x = (game_active_session()->dialog.buttons[1].width - text_line_width(game_active_session()->dialog.buttons[1].label)) / 2 + game_active_session()->dialog.buttons[1].x;
         /* fallthrough */
     case 4:
-        dialog_button1_label_cx = (dialog_button1_label_w - text_line_width(dialog_button1_label_off)) / 2 + dialog_button1_label_x;
+        game_active_session()->dialog.buttons[0].label_x = (game_active_session()->dialog.buttons[0].width - text_line_width(game_active_session()->dialog.buttons[0].label)) / 2 + game_active_session()->dialog.buttons[0].x;
         break;
     }
 }
@@ -238,12 +245,12 @@ void dialog_layout(struct dialog *p)
  * would be undefined behaviour here.  Replaced with an explicit n==0/n==1
  * selector below -- every call site passes 0 or 1, so this is a pure
  * indexing-mechanism change, not a semantics change. */
-static dos_int dlg_x(dos_int n)     { return n ? dialog_button2_label_x : dialog_button1_label_x; }
-static dos_int dlg_y(dos_int n)     { return n ? dialog_divider2_y : dialog_divider1_y; }
-static dos_int dlg_w(dos_int n)     { return n ? dialog_button2_label_w : dialog_button1_label_w; }
-static dos_int dlg_rows(dos_int n)  { return n ? dialog_button2_label_rows : dialog_button1_label_rows; }
-static dos_int dlg_cx(dos_int n)    { return n ? dialog_button2_label_cx : dialog_button1_label_cx; }
-static dos_char *dlg_off(dos_int n) { return n ? dialog_button2_label_off : dialog_button1_label_off; }
+static dos_int dlg_x(dos_int n)     { return n ? game_active_session()->dialog.buttons[1].x : game_active_session()->dialog.buttons[0].x; }
+static dos_int dlg_y(dos_int n)     { return n ? game_active_session()->dialog.buttons[1].y : game_active_session()->dialog.buttons[0].y; }
+static dos_int dlg_w(dos_int n)     { return n ? game_active_session()->dialog.buttons[1].width : game_active_session()->dialog.buttons[0].width; }
+static dos_int dlg_rows(dos_int n)  { return n ? game_active_session()->dialog.buttons[1].height : game_active_session()->dialog.buttons[0].height; }
+static dos_int dlg_cx(dos_int n)    { return n ? game_active_session()->dialog.buttons[1].label_x : game_active_session()->dialog.buttons[0].label_x; }
+static dos_char *dlg_off(dos_int n) { return n ? game_active_session()->dialog.buttons[1].label : game_active_session()->dialog.buttons[0].label; }
 
 void dialog_draw_button(dos_int n)
 {
@@ -303,14 +310,16 @@ void dialog_blink_box(dos_int a)
  * retired along with the paragraph arithmetic (tu-porting-rules.md sec 6). */
 void dialog_draw_shadow(void)
 {
-    gfx_save_rect(dialog_box_x, dialog_box_y, dialog_box_w, dialog_box_h, ui_gfx_blob);
+    struct dialog_state *dialog = &game_active_session()->dialog;
+    gfx_save_rect(dialog->x, dialog->y, dialog->width, dialog->height, game_active_session()->archive.record);
 }
 
 /* ---- F_8453 (original code at 0x8453) ---- */
 void dialog_restore_screen(void)
 {
-    gfx_restore_rect(dialog_box_x, dialog_box_y, ui_gfx_blob);
-    gfx_box(dialog_box_x, dialog_box_y, dialog_box_w, dialog_box_h);
+    struct dialog_state *dialog = &game_active_session()->dialog;
+    gfx_restore_rect(dialog->x, dialog->y, game_active_session()->archive.record);
+    gfx_box(dialog->x, dialog->y, dialog->width, dialog->height);
 }
 
 /* ---- F_8480 (original code at 0x8480) ----
@@ -334,9 +343,9 @@ static const dos_char dialog_button_str_continue[] =
 
 static dos_char *dialog_button_str_text(void)
 {
-    switch (dialog_button_str) {
-    case 0x0d7e: return (dos_char *)dialog_button_str_go_back;
-    case 0x0d8b: return (dos_char *)dialog_button_str_continue;
+    switch (game_active_session()->dialog.footer) {
+    case DIALOG_FOOTER_BACK: return (dos_char *)dialog_button_str_go_back;
+    case DIALOG_FOOTER_CONTINUE: return (dos_char *)dialog_button_str_continue;
     default:     return 0;
     }
 }
@@ -352,12 +361,12 @@ void dialog_draw(struct dialog *p, dos_int first)
     dialog_layout(p);
     if (first) dialog_draw_shadow();
     gfx_color_select(15);
-    gfx_clear_rect(dialog_box_x, dialog_box_y, dialog_box_w, dialog_box_h);
-    x = dialog_box_x + 4;
-    y = dialog_box_y + 2;
+    gfx_clear_rect(game_active_session()->dialog.x, game_active_session()->dialog.y, game_active_session()->dialog.width, game_active_session()->dialog.height);
+    x = game_active_session()->dialog.x + 4;
+    y = game_active_session()->dialog.y + 2;
     if (p->kind != 2) y += 2;
-    w = dialog_box_w - 10;
-    h = dialog_box_h - 8;
+    w = game_active_session()->dialog.width - 10;
+    h = game_active_session()->dialog.height - 8;
     if (p->kind != 2) h -= 2;
     gfx_color_select(0);
     for (i = 0; i < 2; i++) { w += 2; h += 2; rect_border_draw(--x, --y, w, h); }
@@ -368,29 +377,29 @@ void dialog_draw(struct dialog *p, dos_int first)
     if (p->title) {
         y += 2;
         gfx_color_select(0);
-        game_text_draw(GAME_TEXT_DIALOG_TITLE, dialog_title_x, y, p->title);
+        game_text_draw(GAME_TEXT_DIALOG_TITLE, game_active_session()->dialog.title_x, y, p->title);
         y += 11;
         gfx_color_select(0);
         gfx_bar(x, y, w);
     }
-    y += dialog_text_inset_y;
+    y += game_active_session()->dialog.text_inset_y;
     gfx_color_select(0);
-    game_text_draw(GAME_TEXT_DIALOG_BODY, x + dialog_text_inset_x2, y, p->text);
-    if (dialog_button_str) {
+    game_text_draw(GAME_TEXT_DIALOG_BODY, x + game_active_session()->dialog.body_inset_x, y, p->text);
+    if (game_active_session()->dialog.footer) {
         gfx_color_select(0);
-        gfx_bar(x, dialog_button_label_y - 2, w);
+        gfx_bar(x, game_active_session()->dialog.footer_y - 2, w);
         gfx_color_select(0);
-        game_text_draw(GAME_TEXT_DIALOG_BUTTON, dialog_button_label_x, dialog_button_label_y, dialog_button_str_text());
+        game_text_draw(GAME_TEXT_DIALOG_BUTTON, game_active_session()->dialog.footer_x, game_active_session()->dialog.footer_y, dialog_button_str_text());
     }
     if (p->kind == 4 || p->kind == 5 || p->kind == 6) {
         gfx_color_select(0);
-        gfx_bar(x, dialog_divider1_y - 2, w);
+        gfx_bar(x, game_active_session()->dialog.buttons[0].y - 2, w);
     }
     switch (p->kind) {
     case 5: case 6: case 7: dialog_draw_button(1); /* fallthrough */
     case 4: dialog_draw_button(0); dialog_fill_box(p->initial); break;
     }
-    gfx_box(dialog_box_x, dialog_box_y, dialog_box_w, dialog_box_h);
+    gfx_box(game_active_session()->dialog.x, game_active_session()->dialog.y, game_active_session()->dialog.width, game_active_session()->dialog.height);
     gfx_color_select(a);
     sprite_sheet_select(b);
 }

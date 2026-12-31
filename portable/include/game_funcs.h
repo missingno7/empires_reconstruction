@@ -178,7 +178,7 @@ void keyboard_irq_handler(void);
 
 /* ==== src/LEVEL.C ==== */
 dos_int menu_wait_key_animated(void);
-dos_int fb09a(void);  /* implicit int */
+dos_int fb09a(struct game_session *game);  /* implicit int */
 void board_resource_expand(void);
 void chapter_map_backdrop_draw(void);
 void level_expand_descriptors(void);
@@ -214,7 +214,7 @@ void menu_list_draw(dos_int n);
 void menu_loop_run(dos_int initial);
 
 /* ==== src/MENULSRC.C ==== */
-void menu_list_source_set(dos_char * p);
+void menu_list_source_set(const struct menu_catalog *catalog);
 
 /* ==== src/MENURES.C ==== */
 dos_int menu_resources_load(void);  /* implicit int */

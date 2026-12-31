@@ -33,7 +33,6 @@
 #include "dos_types.h"
 
 /* ---- tagging (game code) ------------------------------------------------ */
-extern int gfx_tween_tag;                       /* 0 = untagged; set around a tweenable draw */
 #define GFX_TWEEN_TAG_PLAYER      1
 #define GFX_TWEEN_TAG_INTRO       2             /* the intro's event-driven sprite */
 #define GFX_TWEEN_TAG_ACTOR(i)    (0x100 + (int)(i))

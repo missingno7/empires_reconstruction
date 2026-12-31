@@ -63,30 +63,30 @@ static dos_char *make_bitmap(int slot, dos_uchar marker)
 
 static void set_permissive_clip(void)
 {
-    g94 = -1; g96 = 500; g98 = -1; g9a = 500;
+    game_active_session()->surface.clip_top = -1; game_active_session()->surface.clip_bottom = 500; game_active_session()->surface.clip_left_pair = -1; game_active_session()->surface.clip_right_pair = 500;
 }
 
 static void setup(void)
 {
     game_random_seed(&script_game.random, 1);
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 0, (size_t)gfx_row_bytes() * GFX_ROWS);
     set_permissive_clip();
-    gbc = 0;
+    game_active_session()->surface.queue_dirty = 0;
 
-    actor_record_table[0] = 0;
-    memset(actor_state_table, 0, sizeof(actor_state_table[0]) * 12);
-    memset(tile_height_table, 0, sizeof(tile_height_table[0]) * 84);
-    memset(tile_width_table, 0, sizeof(tile_width_table[0]) * 84);
-    memset(resource_ptr_table, 0, sizeof(resource_ptr_table[0]) * 84);
-    memset(actor_sprite_dims_table, 0, sizeof(actor_sprite_dims_table[0]) * 672);
-    b4374[0] = 0;
-    board_record_index = 0;
-    raycast_trail_active = 0;
-    hud_scroll_cooldown_ticks = 0;
-    g72e = 0; cursor_facing_left = 0; cursor_x = 0; cursor_y = 0;
-    g40ce = 0; gc04e = 0;
+    game_active_session()->board.actors.bytes[0] = 0;
+    memset(game_active_session()->board.actors.table.entries, 0, sizeof(game_active_session()->board.actors.table.entries[0]) * 12);
+    memset(game_active_session()->board.tile_heights, 0, sizeof(game_active_session()->board.tile_heights[0]) * 84);
+    memset(game_active_session()->board.tile_widths, 0, sizeof(game_active_session()->board.tile_widths[0]) * 84);
+    memset(game_active_session()->board.actor_bitmaps, 0, sizeof(game_active_session()->board.actor_bitmaps[0]) * 84);
+    memset(game_active_session()->board.actor_sprite_bounds, 0, sizeof(game_active_session()->board.actor_sprite_bounds[0]) * 672);
+    game_active_session()->board.layout.terrain_and_facing = 0;
+    game_active_session()->board.room_index = 0;
+    game_active_session()->raycast.active = 0;
+    game_active_session()->hud.scroll_cooldown = 0;
+    game_active_session()->player.animation_frame = 0; game_active_session()->player.facing_left = 0; game_active_session()->player.x = 0; game_active_session()->player.y = 0;
+    game_active_session()->player.last_actor_contact = 0; game_active_session()->raycast.newest = 0;
     memset(b740, 0, sizeof(b740[0]) * 278);
 }
 
@@ -102,16 +102,16 @@ static void test_pwwc_accept_copies_from_mirror_row(void)
     const char *t = "pwwc_accept_copies_from_mirror_row";
     setup();
 
-    memset(g3924[40 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
-    memset(g3924[41 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
-    memset(g3924[40], 0, GFX_ROW_BYTES_VGA);
-    memset(g3924[41], 0, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[40 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[41 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[40], 0, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[41], 0, GFX_ROW_BYTES_VGA);
 
     play_window_wipe_clipped(20, 40, 6, 2); /* fully inside the play window */
 
-    check(t, g3924[40][20] == 0xAB && g3924[40][25] == 0xAB, "row 40 span copied from the 0xB8 mirror row");
-    check(t, g3924[41][20] == 0xAB && g3924[41][25] == 0xAB, "row 41 span copied from the 0xB8 mirror row");
-    check(t, g3924[40][19] == 0 && g3924[40][26] == 0, "columns outside the rect stay untouched");
+    check(t, game_active_session()->surface.rows[40][20] == 0xAB && game_active_session()->surface.rows[40][25] == 0xAB, "row 40 span copied from the 0xB8 mirror row");
+    check(t, game_active_session()->surface.rows[41][20] == 0xAB && game_active_session()->surface.rows[41][25] == 0xAB, "row 41 span copied from the 0xB8 mirror row");
+    check(t, game_active_session()->surface.rows[40][19] == 0 && game_active_session()->surface.rows[40][26] == 0, "columns outside the rect stay untouched");
 
     teardown();
 }
@@ -121,20 +121,20 @@ static void test_pwwc_rejects_outside_window(void)
     const char *t = "pwwc_rejects_outside_window";
     setup();
 
-    memset(g3924[40 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
-    memset(g3924[40], 0x00, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[40 + 0xB8], 0xAB, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[40], 0x00, GFX_ROW_BYTES_VGA);
 
     play_window_wipe_clipped(0x138, 40, 6, 2); /* x1 > 0x137 */
-    check(t, g3924[40][20] == 0, "x1 > 0x137 must reject without calling gfx_wipe_rect");
+    check(t, game_active_session()->surface.rows[40][20] == 0, "x1 > 0x137 must reject without calling gfx_wipe_rect");
 
     play_window_wipe_clipped(20, 0xA0, 6, 2); /* y1 > 0x9F */
-    check(t, g3924[0xA0][20] == 0, "y1 > 0x9F must reject");
+    check(t, game_active_session()->surface.rows[0xA0][20] == 0, "y1 > 0x9F must reject");
 
     play_window_wipe_clipped(1, 40, 2, 2); /* x2 = 1+2-1 = 2 < 8 */
-    check(t, g3924[40][1] == 0, "x1+w-1 < 8 must reject");
+    check(t, game_active_session()->surface.rows[40][1] == 0, "x1+w-1 < 8 must reject");
 
     play_window_wipe_clipped(20, 1, 2, 2); /* y2 = 1+2-1 = 2 < 0x10 */
-    check(t, g3924[1][20] == 0, "y1+h-1 < 0x10 must reject");
+    check(t, game_active_session()->surface.rows[1][20] == 0, "y1+h-1 < 0x10 must reject");
 
     teardown();
 }
@@ -145,23 +145,23 @@ static void test_sprite_table_wipe_active_filters_by_board_and_active(void)
 {
     const char *t = "sprite_table_wipe_active_filters_by_board_and_active";
     setup();
-    board_record_index = 3;
+    game_active_session()->board.room_index = 3;
 
-    memset(g3924[60 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
-    memset(g3924[60], 0, GFX_ROW_BYTES_VGA);
-    memset(g3924[80 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
-    memset(g3924[80], 0, GFX_ROW_BYTES_VGA);
-    memset(g3924[100 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
-    memset(g3924[100], 0, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[60 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[60], 0, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[80 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[80], 0, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[100 + 0xB8], 0xCD, GFX_ROW_BYTES_VGA);
+    memset(game_active_session()->surface.rows[100], 0, GFX_ROW_BYTES_VGA);
 
-    tile_width_table[0] = 6;
-    tile_height_table[0] = 2;
+    game_active_session()->board.tile_widths[0] = 6;
+    game_active_session()->board.tile_heights[0] = 2;
 
-    actor_record_table[0] = 3;
+    game_active_session()->board.actors.bytes[0] = 3;
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
-        struct actor_record *r1 = (struct actor_record *)&actor_state_table[1];
-        struct actor_record *r2 = (struct actor_record *)&actor_state_table[2];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
+        struct actor_record *r1 = (struct actor_record *)&game_active_session()->board.actors.table.entries[1];
+        struct actor_record *r2 = (struct actor_record *)&game_active_session()->board.actors.table.entries[2];
         r0->board_id = 3; r0->active = 0; r0->x = 20; r0->y = 60; r0->sprite_frame = 0;
         r1->board_id = 9; r1->active = 0; r1->x = 20; r1->y = 80; r1->sprite_frame = 0; /* wrong board */
         r2->board_id = 3; r2->active = 1; r2->x = 20; r2->y = 100; r2->sprite_frame = 0; /* active==1 -> skipped */
@@ -169,9 +169,9 @@ static void test_sprite_table_wipe_active_filters_by_board_and_active(void)
 
     sprite_table_wipe_active();
 
-    check(t, g3924[60][20] == 0xCD, "matching record's row got wiped");
-    check(t, g3924[80][20] == 0, "wrong-board record must not be wiped");
-    check(t, g3924[100][20] == 0, "active==1 record must not be wiped");
+    check(t, game_active_session()->surface.rows[60][20] == 0xCD, "matching record's row got wiped");
+    check(t, game_active_session()->surface.rows[80][20] == 0, "wrong-board record must not be wiped");
+    check(t, game_active_session()->surface.rows[100][20] == 0, "active==1 record must not be wiped");
 
     teardown();
 }
@@ -182,24 +182,24 @@ static void test_board_actors_draw_blits_and_vline(void)
 {
     const char *t = "board_actors_draw_blits_and_vline";
     setup();
-    board_record_index = 5;
+    game_active_session()->board.room_index = 5;
     /* board_actors_draw() itself calls gfx_color_select(0x0F) first, which
      * overwrites `result` from g3904[0x0F] (mode 5) -- seed THAT instead
      * of setting `result` directly. */
-    g3904[0x0F] = 0x77;
+    game_active_session()->surface.vga_colors[0x0F] = 0x77;
 
-    resource_ptr_table[2] = make_bitmap(0, 0x42);
+    game_active_session()->board.actor_bitmaps[2] = make_bitmap(0, 0x42);
 
-    actor_record_table[0] = 1;
+    game_active_session()->board.actors.bytes[0] = 1;
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
         r0->board_id = 5; r0->active = 0; r0->x = 30; r0->y = 15; r0->sprite_frame = 2; r0->dir_flip = 0;
         r0->vline_extra = 3;
     }
 
     board_actors_draw(10); /* y0 = 10 -> blit at (30, 25) */
 
-    check(t, g3924[25][30] == 0x42, "sprite frame marker byte blitted at (x, y0+y)");
+    check(t, game_active_session()->surface.rows[25][30] == 0x42, "sprite frame marker byte blitted at (x, y0+y)");
 
     /* gfx_vline args, transcribed literally from the ASM (see asm_sprites.c's
      * note): x=rec.x+0x10=46, y=vline_extra=3, n=rec.y-vline_extra+1=13 ->
@@ -207,7 +207,7 @@ static void test_board_actors_draw_blits_and_vline(void)
     {
         int row, hit = 1;
         for (row = 3; row <= 15; row++) {
-            if (g3924[row][46] != 0x77) { hit = 0; break; }
+            if (game_active_session()->surface.rows[row][46] != 0x77) { hit = 0; break; }
         }
         check(t, hit, "gfx_vline strip drawn exactly where the literal (swapped) argument mapping predicts");
     }
@@ -230,10 +230,10 @@ static void test_board_actors_draw_blits_and_vline(void)
  * can compute into this same array. */
 static dos_uint place_bytecode(dos_uint sub_offset, const dos_uchar *bytes, size_t n)
 {
-    dos_uchar *dst = (dos_uchar *)&actor_sprite_dims_table[sub_offset];
+    dos_uchar *dst = (dos_uchar *)&game_active_session()->board.actor_sprite_bounds[sub_offset];
     ptrdiff_t diff;
     memcpy(dst, bytes, n);
-    diff = dst - (dos_uchar *)actor_record_table;
+    diff = dst - (dos_uchar *)game_active_session()->board.actors.bytes;
     if (diff < 0 || diff > 0xFFFF) {
         fprintf(stderr,
             "test_asm_sprites: actor_record_table/actor_sprite_dims_table are not "
@@ -249,21 +249,21 @@ static void test_fast_path_render_and_active_gate(void)
 {
     const char *t = "fast_path_render_and_active_gate";
     setup();
-    board_record_index = 1;
-    resource_ptr_table[4] = make_bitmap(1, 0x55);
+    game_active_session()->board.room_index = 1;
+    game_active_session()->board.actor_bitmaps[4] = make_bitmap(1, 0x55);
 
-    actor_record_table[0] = 2;
+    game_active_session()->board.actors.bytes[0] = 2;
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
-        struct actor_record *r1 = (struct actor_record *)&actor_state_table[1];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
+        struct actor_record *r1 = (struct actor_record *)&game_active_session()->board.actors.table.entries[1];
         r0->board_id = 1; r0->rendered = 1; r0->active = 0; r0->x = 50; r0->y = 60; r0->sprite_frame = 4;
         r1->board_id = 1; r1->rendered = 1; r1->active = 1; r1->x = 70; r1->y = 60; r1->sprite_frame = 4; /* active==1: must NOT draw */
     }
 
     sprite_script_frame_driver(&script_game);
 
-    check(t, g3924[60][50] == 0x55, "rendered==1 fast path blits directly, bypassing the bytecode program");
-    check(t, g3924[60][70] == 0, "active==1 must suppress the draw even on the rendered==1 fast path");
+    check(t, game_active_session()->surface.rows[60][50] == 0x55, "rendered==1 fast path blits directly, bypassing the bytecode program");
+    check(t, game_active_session()->surface.rows[60][70] == 0, "active==1 must suppress the draw even on the rendered==1 fast path");
 
     teardown();
 }
@@ -272,27 +272,27 @@ static void test_countdown_decrements_without_running_program(void)
 {
     const char *t = "countdown_decrements_without_running_program";
     setup();
-    board_record_index = 1;
+    game_active_session()->board.room_index = 1;
 
     /* asm/SPRITES.ASM decrement_delay: `dec byte ptr [di+0Ah]` then falls
      * through into render_record -- a frozen record (flashlight beam hit,
      * check_bounds) is still drawn every tick; only its bytecode pauses. */
-    resource_ptr_table[2] = make_bitmap(0, 0x42);
+    game_active_session()->board.actor_bitmaps[2] = make_bitmap(0, 0x42);
 
-    actor_record_table[0] = 1;
+    game_active_session()->board.actors.bytes[0] = 1;
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
         r0->board_id = 1; r0->rendered = 0; r0->countdown = 3;
         r0->active = 0; r0->x = 30; r0->y = 15; r0->sprite_frame = 2; r0->dir_flip = 0;
         r0->saved_pc = 0xFFFF; /* poison: if this were dereferenced it reads far out of any table */
     }
 
     sprite_script_frame_driver(&script_game);
-    check(t, ((struct actor_record *)&actor_state_table[0])->countdown == 2, "countdown decrements by exactly one per call");
-    check(t, g3924[15][30] == 0x42, "frozen record is still rendered (decrement_delay falls into render_record)");
+    check(t, ((struct actor_record *)&game_active_session()->board.actors.table.entries[0])->countdown == 2, "countdown decrements by exactly one per call");
+    check(t, game_active_session()->surface.rows[15][30] == 0x42, "frozen record is still rendered (decrement_delay falls into render_record)");
 
     sprite_script_frame_driver(&script_game);
-    check(t, ((struct actor_record *)&actor_state_table[0])->countdown == 1, "countdown keeps decrementing");
+    check(t, ((struct actor_record *)&game_active_session()->board.actors.table.entries[0])->countdown == 1, "countdown keeps decrementing");
 
     teardown();
 }
@@ -301,8 +301,8 @@ static void test_program_set_velocity_then_move_clamped(void)
 {
     const char *t = "program_set_velocity_then_move_clamped";
     setup();
-    board_record_index = 1;
-    resource_ptr_table[7] = make_bitmap(2, 0x91);
+    game_active_session()->board.room_index = 1;
+    game_active_session()->board.actor_bitmaps[7] = make_bitmap(2, 0x91);
 
     {
         const dos_uchar prog[] = {
@@ -312,9 +312,9 @@ static void test_program_set_velocity_then_move_clamped(void)
         };
         dos_uint pc = place_bytecode(500, prog, sizeof prog);
 
-        actor_record_table[0] = 1;
+        game_active_session()->board.actors.bytes[0] = 1;
         {
-            struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
+            struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
             r0->board_id = 1; r0->rendered = 0; r0->countdown = 0;
             r0->x = 40; r0->y = 50;
             r0->saved_pc = pc;
@@ -324,7 +324,7 @@ static void test_program_set_velocity_then_move_clamped(void)
     sprite_script_frame_driver(&script_game);
 
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
         check(t, r0->sprite_frame == 7, "sprite_frame == 5 (SET_VELOCITY) + 2 (MOVE_CLAMPED delta), within [0,20]");
         check(t, r0->x == 43 && r0->y == 52, "x/y advanced by the MOVE_CLAMPED signed delta");
     }
@@ -333,7 +333,7 @@ static void test_program_set_velocity_then_move_clamped(void)
      * (odd) therefore lands at column 42, not 43 (portable/gfx/gfx_vga.c
      * vga_copy_rect); unrelated to this module's own port, just gfx_copy_
      * rect's own packed-pixel addressing. */
-    check(t, g3924[52][42] == 0x91, "MOVE_CLAMPED redraws at the new position using resource_ptr_table[new frame]");
+    check(t, game_active_session()->surface.rows[52][42] == 0x91, "MOVE_CLAMPED redraws at the new position using resource_ptr_table[new frame]");
 
     teardown();
 }
@@ -342,8 +342,8 @@ static void test_program_add_offset_skips_poison(void)
 {
     const char *t = "program_add_offset_skips_poison";
     setup();
-    board_record_index = 1;
-    resource_ptr_table[9] = make_bitmap(3, 0xEE); /* MOVE_CLAMPED redraws using frame 9's bitmap */
+    game_active_session()->board.room_index = 1;
+    game_active_session()->board.actor_bitmaps[9] = make_bitmap(3, 0xEE); /* MOVE_CLAMPED redraws using frame 9's bitmap */
 
     {
         const dos_uchar prog[] = {
@@ -355,10 +355,10 @@ static void test_program_add_offset_skips_poison(void)
         };
         dos_uint pc = place_bytecode(500, prog, sizeof prog);
 
-        actor_record_table[0] = 1; /* record 1 is never iterated by the outer loop -- pure poison target */
+        game_active_session()->board.actors.bytes[0] = 1; /* record 1 is never iterated by the outer loop -- pure poison target */
         {
-            struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
-            struct actor_record *r1 = (struct actor_record *)&actor_state_table[1];
+            struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
+            struct actor_record *r1 = (struct actor_record *)&game_active_session()->board.actors.table.entries[1];
             r0->board_id = 1; r0->rendered = 0; r0->countdown = 0; r0->x = 5; r0->y = 5;
             r0->saved_pc = pc;
             r1->rendered = 0;
@@ -368,8 +368,8 @@ static void test_program_add_offset_skips_poison(void)
     sprite_script_frame_driver(&script_game);
 
     {
-        struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
-        struct actor_record *r1 = (struct actor_record *)&actor_state_table[1];
+        struct actor_record *r0 = (struct actor_record *)&game_active_session()->board.actors.table.entries[0];
+        struct actor_record *r1 = (struct actor_record *)&game_active_session()->board.actors.table.entries[1];
         check(t, r1->rendered == 0, "OP_ADD_OFFSET must skip the poison OP_SET_FLAG1 entirely");
         check(t, r0->sprite_frame == 9, "execution resumes exactly at the jump target");
     }

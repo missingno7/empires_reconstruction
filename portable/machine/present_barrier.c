@@ -1,3 +1,4 @@
+#include "game_session.h"
 #include "gfx.h"
 #include "sync.h"
 
@@ -33,7 +34,7 @@ void gfx_present_sync_set_enabled(bool enabled)
 
 void gfx_present_sync_begin(void)
 {
-    if (!s_present_sync_initialized)
+    if (!game_is_standalone() || !s_present_sync_initialized)
         return;
     sync_mutex_lock(&s_present_sync_mutex);
     if (s_present_sync_enabled)
@@ -45,14 +46,14 @@ void gfx_present_sync_wait(void)
 {
     uint32_t target;
 
-    if (!s_present_sync_initialized)
+    if (!game_is_standalone() || !s_present_sync_initialized)
         return;
     sync_mutex_lock(&s_present_sync_mutex);
     if (!s_present_sync_enabled || !s_present_sync_requested) {
         sync_mutex_unlock(&s_present_sync_mutex);
         return;
     }
-    target = gfx_vram_generation;
+    target = game_active_session()->surface.generation;
     while (s_present_sync_enabled && s_present_sync_presented < target)
         sync_cond_wait(&s_present_sync_cond, &s_present_sync_mutex);
     s_present_sync_requested = false;

@@ -45,13 +45,11 @@
  * sound_voice_table_reload() call). Both start NULL -- see
  * resource_byte()/voice_byte() below for why that is safe, not a crash
  * risk. */
-uint8_t *sound_resource_block;
-uint8_t *sound_voice_block;
 
 void sound_set_resource_blocks(uint8_t *resource, uint8_t *staging)
 {
-    sound_resource_block = resource;
-    sound_voice_block = staging;
+    game_active_session()->sound.cue_resource = resource;
+    game_active_session()->sound.voice_resource = staging;
 }
 
 /* Every ES:DI-style byte/word read in this file goes through one of these
@@ -66,12 +64,12 @@ void sound_set_resource_blocks(uint8_t *resource, uint8_t *staging)
  * portable/tests/test_sound.c's "unarmed_tick_returns_promptly" test. */
 static uint8_t resource_byte(uint16_t off)
 {
-    return sound_resource_block ? sound_resource_block[off] : 0xFF;
+    return game_active_session()->sound.cue_resource ? game_active_session()->sound.cue_resource[off] : 0xFF;
 }
 
 static uint8_t voice_byte(uint16_t off)
 {
-    return sound_voice_block ? sound_voice_block[off] : 0xFF;
+    return game_active_session()->sound.voice_resource ? game_active_session()->sound.voice_resource[off] : 0xFF;
 }
 
 static uint16_t resource_word(uint16_t off)
@@ -84,41 +82,37 @@ static uint16_t voice_word(uint16_t off)
     return (uint16_t)(voice_byte(off) | ((uint16_t)voice_byte((uint16_t)(off + 1)) << 8));
 }
 
-#define SOUND_EVENT_LOG_CAPACITY 4096u
-
-static struct sound_event g_event_log[SOUND_EVENT_LOG_CAPACITY];
-static size_t g_event_log_total;   /* total pushes ever (saturating index math below) */
-static uint32_t g_tick;            /* count of sound_tick_entry() calls so far */
-
 static void event_log_push(int kind, uint16_t a, uint16_t b)
 {
-    struct sound_event *slot = &g_event_log[g_event_log_total % SOUND_EVENT_LOG_CAPACITY];
-    slot->tick = g_tick;
+    struct sound_state *sound = &game_active_session()->sound;
+    struct sound_event *slot = &sound->events[sound->events_written % SOUND_EVENT_LOG_CAPACITY];
+    slot->tick = sound->service_ticks;
     slot->kind = kind;
     slot->a = a;
     slot->b = b;
-    g_event_log_total++;
+    sound->events_written++;
 }
 
 void sound_event_log_clear(void)
 {
-    g_event_log_total = 0;
-    g_tick = 0;
+    game_active_session()->sound.events_written = 0;
+    game_active_session()->sound.service_ticks = 0;
 }
 
 size_t sound_event_log_count(void)
 {
-    return g_event_log_total < SOUND_EVENT_LOG_CAPACITY ? g_event_log_total : SOUND_EVENT_LOG_CAPACITY;
+    return game_active_session()->sound.events_written < SOUND_EVENT_LOG_CAPACITY ? game_active_session()->sound.events_written : SOUND_EVENT_LOG_CAPACITY;
 }
 
 const struct sound_event *sound_event_log_get(size_t index)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     size_t count = sound_event_log_count();
-    size_t base = (g_event_log_total > SOUND_EVENT_LOG_CAPACITY) ? (g_event_log_total - count) : 0;
+    size_t base = (sound->events_written > SOUND_EVENT_LOG_CAPACITY) ? (sound->events_written - count) : 0;
 
     if (index >= count)
         return NULL;
-    return &g_event_log[(base + index) % SOUND_EVENT_LOG_CAPACITY];
+    return &sound->events[(base + index) % SOUND_EVENT_LOG_CAPACITY];
 }
 
 /* ---- the four backend hooks (sound.h) ----
@@ -139,36 +133,38 @@ const struct sound_event *sound_event_log_get(size_t index)
 /* SOUND_ORIGIN_EFFECTS only while one of the cue-stream helpers
  * (speaker_gate_on/off, pit_channel2_set_divisor, below) is emitting; the
  * mixer uses it to apply the effects volume to the shared PC speaker. */
-static int g_origin = SOUND_ORIGIN_MUSIC;
-
 int sound_backend_event_origin(void)
 {
-    return g_origin;
+    return game_active_session()->sound.origin;
 }
 
 void sound_backend_opl_write(uint8_t reg, uint8_t val)
 {
     event_log_push(SOUND_EVENT_OPL_WRITE, reg, val);
-    audio_mixer_push_event_from(SOUND_EVENT_OPL_WRITE, (uint32_t)timer_ticks, reg, val, g_origin);
+    if (game_is_standalone())
+        audio_mixer_push_event_from(SOUND_EVENT_OPL_WRITE, (uint32_t)game_active_session()->clock.ticks, reg, val, game_active_session()->sound.origin);
 }
 
 void sound_backend_pit_divisor(uint16_t divisor)
 {
     event_log_push(SOUND_EVENT_PIT_DIVISOR, divisor, 0);
-    audio_mixer_push_event_from(SOUND_EVENT_PIT_DIVISOR, (uint32_t)timer_ticks, divisor, 0, g_origin);
+    if (game_is_standalone())
+        audio_mixer_push_event_from(SOUND_EVENT_PIT_DIVISOR, (uint32_t)game_active_session()->clock.ticks, divisor, 0, game_active_session()->sound.origin);
 }
 
 void sound_backend_speaker_gate(int enabled, int tandy_mode)
 {
     event_log_push(SOUND_EVENT_SPEAKER_GATE, (uint16_t)(enabled != 0), (uint16_t)(tandy_mode != 0));
-    audio_mixer_push_event_from(SOUND_EVENT_SPEAKER_GATE, (uint32_t)timer_ticks,
-                                (uint16_t)(enabled != 0), (uint16_t)(tandy_mode != 0), g_origin);
+    if (game_is_standalone())
+        audio_mixer_push_event_from(SOUND_EVENT_SPEAKER_GATE, (uint32_t)game_active_session()->clock.ticks,
+                                (uint16_t)(enabled != 0), (uint16_t)(tandy_mode != 0), game_active_session()->sound.origin);
 }
 
 void sound_backend_nibble_port_write(uint8_t value)
 {
     event_log_push(SOUND_EVENT_NIBBLE_WRITE, value, 0);
-    audio_mixer_push_event_from(SOUND_EVENT_NIBBLE_WRITE, (uint32_t)timer_ticks, value, 0, g_origin);
+    if (game_is_standalone())
+        audio_mixer_push_event_from(SOUND_EVENT_NIBBLE_WRITE, (uint32_t)game_active_session()->clock.ticks, value, 0, game_active_session()->sound.origin);
 }
 
 /* opl_write() (sound.h): the new backend primitive src/OPLREG.C's ported
@@ -231,8 +227,6 @@ static void pit_channel2_set_divisor(dos_int ax);
  * confirms no data public exists at that address (never promoted past an
  * ASM-internal equate), so it stays driver-owned storage here rather than
  * a generated object. */
-static dos_int voice_retune_base_table[SOUND_VOICE_COUNT_MAX];
-
 /* ===========================================================================
  * Differential-oracle snapshot/restore (sound.h's header comment has the
  * full contract). SOUND_BASE is DS:175E, the buffer's own byte 0;
@@ -275,33 +269,33 @@ void sound_driver_snapshot(uint8_t *dgroup_image)
 {
     memset(dgroup_image, 0, SOUND_DRIVER_SNAPSHOT_SIZE);
 
-    snap_w(dgroup_image, 0x175E, snd_base);
-    snap_w(dgroup_image, 0x1760, snd_seg);
-    snap_w(dgroup_image, 0x1762, snd_base2);
-    snap_w(dgroup_image, 0x1764, snd_seg2);
-    snap_w_arr(dgroup_image, 0x1766, voice_retune_base_table, SOUND_VOICE_COUNT_MAX);
-    snap_w(dgroup_image, 0x176E, sound_enabled);
-    snap_w(dgroup_image, 0x1770, sync_load_i16(&snd_on));
-    snap_w(dgroup_image, 0x1772, music_enabled);
-    snap_w(dgroup_image, 0x1774, mus_flag);
-    snap_w(dgroup_image, 0x1776, snd_flag2);
-    snap_w(dgroup_image, 0x1778, snd_backend_mode);
-    snap_w(dgroup_image, 0x177A, snd_nvoices);
-    snap_w_arr(dgroup_image, 0x177C, v_b, SOUND_VOICE_COUNT_MAX);
-    snap_w(dgroup_image, 0x1784, snd_mode);
-    snap_w(dgroup_image, 0x1786, snd_hi);
-    snap_w(dgroup_image, 0x1788, g1788);
-    snap_w(dgroup_image, 0x178A, g178a);
-    snap_w_arr(dgroup_image, 0x178C, voice_stream_cursor_table, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x1794, voice_stream_base_table, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x179C, v_ctr, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x17A4, g17a4, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x17AC, v_a, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x17B4, v_hold, SOUND_VOICE_COUNT_MAX);
-    snap_w_arr(dgroup_image, 0x17BC, v_len, SOUND_VOICE_COUNT_MAX);
-    memcpy(&dgroup_image[SOUND_OFF(0x17C4)], sound_region_17C4, sizeof sound_region_17C4);
-    snap_w_arr(dgroup_image, 0x17EC, voice_rest_table, SOUND_VOICE_COUNT_MAX);
-    memcpy(&dgroup_image[SOUND_OFF(0x17F4)], g17f4, sizeof g17f4);
+    snap_w(dgroup_image, 0x175E, game_active_session()->sound.cue_base);
+    snap_w(dgroup_image, 0x1760, game_active_session()->sound.cue_segment);
+    snap_w(dgroup_image, 0x1762, game_active_session()->sound.voice_base);
+    snap_w(dgroup_image, 0x1764, game_active_session()->sound.voice_segment);
+    snap_w_arr(dgroup_image, 0x1766, game_active_session()->sound.voice_retune_value, SOUND_VOICE_COUNT_MAX);
+    snap_w(dgroup_image, 0x176E, game_active_session()->sound.effects_enabled);
+    snap_w(dgroup_image, 0x1770, sync_load_i16(&game_active_session()->sound.stream_active));
+    snap_w(dgroup_image, 0x1772, game_active_session()->sound.music_enabled);
+    snap_w(dgroup_image, 0x1774, game_active_session()->sound.stream_flags);
+    snap_w(dgroup_image, 0x1776, game_active_session()->sound.repeat_flag);
+    snap_w(dgroup_image, 0x1778, game_active_session()->sound.backend);
+    snap_w(dgroup_image, 0x177A, game_active_session()->sound.voice_count);
+    snap_w_arr(dgroup_image, 0x177C, game_active_session()->sound.voice_blocked, SOUND_VOICE_COUNT_MAX);
+    snap_w(dgroup_image, 0x1784, game_active_session()->sound.voice_mode);
+    snap_w(dgroup_image, 0x1786, game_active_session()->sound.voice_index);
+    snap_w(dgroup_image, 0x1788, game_active_session()->sound.voice_scale);
+    snap_w(dgroup_image, 0x178A, game_active_session()->sound.voice_scale_adjust);
+    snap_w_arr(dgroup_image, 0x178C, game_active_session()->sound.voice_positions, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x1794, game_active_session()->sound.voice_starts, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x179C, game_active_session()->sound.voice_delays, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x17A4, game_active_session()->sound.voice_modes, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x17AC, game_active_session()->sound.voice_active, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x17B4, game_active_session()->sound.voice_hold, SOUND_VOICE_COUNT_MAX);
+    snap_w_arr(dgroup_image, 0x17BC, game_active_session()->sound.voice_lengths, SOUND_VOICE_COUNT_MAX);
+    memcpy(&dgroup_image[SOUND_OFF(0x17C4)], game_active_session()->sound.pause_stream_words, sizeof game_active_session()->sound.pause_stream_words);
+    snap_w_arr(dgroup_image, 0x17EC, game_active_session()->sound.voice_rests, SOUND_VOICE_COUNT_MAX);
+    memcpy(&dgroup_image[SOUND_OFF(0x17F4)], game_active_session()->sound.voice_delay_fractions, sizeof game_active_session()->sound.voice_delay_fractions);
     {
         int i;
         for (i = 0; i < 12; i++)
@@ -311,68 +305,69 @@ void sound_driver_snapshot(uint8_t *dgroup_image)
     /* 0x182C (sound_dispatch_182C) and 0x1832 (sound_dispatch_1832): real C
      * pointer arrays, not byte-comparable with the historical raw words --
      * left zero (sound.h's header comment). */
-    snap_w(dgroup_image, 0x1830, (dos_int)opl_port);
+    snap_w(dgroup_image, 0x1830, (dos_int)game_active_session()->sound.backend_port);
     /* 0x187A..0x1E84: unrelated other-subsystem DGROUP state, left zero. */
-    snap_w(dgroup_image, 0x1E84, g1e84);
-    snap_w(dgroup_image, 0x1E86, g1e86);
-    snap_w(dgroup_image, 0x1E88, mus_ptr);
-    snap_w(dgroup_image, 0x1E8A, mus_arg);
-    memcpy(&dgroup_image[SOUND_OFF(0x1E8C)], g1e8c, sizeof g1e8c);
-    snap_w(dgroup_image, 0x1E8E, snd_len);
-    snap_w(dgroup_image, 0x1E90, snd_delay);
-    snap_w(dgroup_image, 0x1E92, stream_note_delay);
-    snap_w(dgroup_image, 0x1E94, snd_one);
+    snap_w(dgroup_image, 0x1E84, game_active_session()->sound.cue_scale);
+    snap_w(dgroup_image, 0x1E86, game_active_session()->sound.cue_scale_adjust);
+    snap_w(dgroup_image, 0x1E88, game_active_session()->sound.cue_position);
+    snap_w(dgroup_image, 0x1E8A, game_active_session()->sound.cue_index);
+    memcpy(&dgroup_image[SOUND_OFF(0x1E8C)], game_active_session()->sound.cue_delay_fraction, sizeof game_active_session()->sound.cue_delay_fraction);
+    snap_w(dgroup_image, 0x1E8E, game_active_session()->sound.cue_length);
+    snap_w(dgroup_image, 0x1E90, game_active_session()->sound.cue_delay);
+    snap_w(dgroup_image, 0x1E92, game_active_session()->sound.cue_note_delay);
+    snap_w(dgroup_image, 0x1E94, game_active_session()->sound.cue_control);
 
-    dos_wr16(&dgroup_image[SOUND_REQUEST_COUNT_OFF], (uint16_t)sound_request_count);
+    dos_wr16(&dgroup_image[SOUND_REQUEST_COUNT_OFF], (uint16_t)game_active_session()->sound.suspended_requests);
 }
 
 void sound_driver_restore(const uint8_t *dgroup_image)
 {
-    snd_base = (dos_uint)snap_r(dgroup_image, 0x175E);
-    snd_seg = (dos_uint)snap_r(dgroup_image, 0x1760);
-    snd_base2 = (dos_uint)snap_r(dgroup_image, 0x1762);
-    snd_seg2 = (dos_uint)snap_r(dgroup_image, 0x1764);
-    snap_r_arr(dgroup_image, 0x1766, voice_retune_base_table, SOUND_VOICE_COUNT_MAX);
-    sound_enabled = snap_r(dgroup_image, 0x176E);
-    sync_store_i16(&snd_on, snap_r(dgroup_image, 0x1770));
-    music_enabled = snap_r(dgroup_image, 0x1772);
-    mus_flag = snap_r(dgroup_image, 0x1774);
-    snd_flag2 = snap_r(dgroup_image, 0x1776);
-    snd_backend_mode = snap_r(dgroup_image, 0x1778);
-    snd_nvoices = snap_r(dgroup_image, 0x177A);
-    snap_r_arr(dgroup_image, 0x177C, v_b, SOUND_VOICE_COUNT_MAX);
-    snd_mode = snap_r(dgroup_image, 0x1784);
-    snd_hi = snap_r(dgroup_image, 0x1786);
-    g1788 = snap_r(dgroup_image, 0x1788);
-    g178a = snap_r(dgroup_image, 0x178A);
-    snap_r_arr(dgroup_image, 0x178C, voice_stream_cursor_table, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x1794, voice_stream_base_table, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x179C, v_ctr, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x17A4, g17a4, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x17AC, v_a, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x17B4, v_hold, SOUND_VOICE_COUNT_MAX);
-    snap_r_arr(dgroup_image, 0x17BC, v_len, SOUND_VOICE_COUNT_MAX);
-    memcpy(sound_region_17C4, &dgroup_image[SOUND_OFF(0x17C4)], sizeof sound_region_17C4);
-    snap_r_arr(dgroup_image, 0x17EC, voice_rest_table, SOUND_VOICE_COUNT_MAX);
-    memcpy(g17f4, &dgroup_image[SOUND_OFF(0x17F4)], sizeof g17f4);
+    struct sound_state *sound = &game_active_session()->sound;
+    sound->cue_base = (dos_uint)snap_r(dgroup_image, 0x175E);
+    sound->cue_segment = (dos_uint)snap_r(dgroup_image, 0x1760);
+    sound->voice_base = (dos_uint)snap_r(dgroup_image, 0x1762);
+    sound->voice_segment = (dos_uint)snap_r(dgroup_image, 0x1764);
+    snap_r_arr(dgroup_image, 0x1766, sound->voice_retune_value, SOUND_VOICE_COUNT_MAX);
+    sound->effects_enabled = snap_r(dgroup_image, 0x176E);
+    sync_store_i16(&sound->stream_active, snap_r(dgroup_image, 0x1770));
+    sound->music_enabled = snap_r(dgroup_image, 0x1772);
+    sound->stream_flags = snap_r(dgroup_image, 0x1774);
+    sound->repeat_flag = snap_r(dgroup_image, 0x1776);
+    sound->backend = snap_r(dgroup_image, 0x1778);
+    sound->voice_count = snap_r(dgroup_image, 0x177A);
+    snap_r_arr(dgroup_image, 0x177C, sound->voice_blocked, SOUND_VOICE_COUNT_MAX);
+    sound->voice_mode = snap_r(dgroup_image, 0x1784);
+    sound->voice_index = snap_r(dgroup_image, 0x1786);
+    sound->voice_scale = snap_r(dgroup_image, 0x1788);
+    sound->voice_scale_adjust = snap_r(dgroup_image, 0x178A);
+    snap_r_arr(dgroup_image, 0x178C, sound->voice_positions, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x1794, sound->voice_starts, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x179C, sound->voice_delays, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x17A4, sound->voice_modes, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x17AC, sound->voice_active, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x17B4, sound->voice_hold, SOUND_VOICE_COUNT_MAX);
+    snap_r_arr(dgroup_image, 0x17BC, sound->voice_lengths, SOUND_VOICE_COUNT_MAX);
+    memcpy(sound->pause_stream_words, &dgroup_image[SOUND_OFF(0x17C4)], sizeof sound->pause_stream_words);
+    snap_r_arr(dgroup_image, 0x17EC, sound->voice_rests, SOUND_VOICE_COUNT_MAX);
+    memcpy(sound->voice_delay_fractions, &dgroup_image[SOUND_OFF(0x17F4)], sizeof sound->voice_delay_fractions);
     /* notetab/note_divisors_octave: compile-time constants, never restored
      * from a scenario fixture (the fixture's own copy is only there so the
      * oracle's byte-for-byte snapshot has something to compare against a
      * known-constant span; see gen_scenarios.py). sound_dispatch_182C/1832
      * and the 187A..1E84 gap: never touched, per this file's snapshot
      * comment. */
-    opl_port = (dos_uint)snap_r(dgroup_image, 0x1830);
-    g1e84 = snap_r(dgroup_image, 0x1E84);
-    g1e86 = snap_r(dgroup_image, 0x1E86);
-    mus_ptr = snap_r(dgroup_image, 0x1E88);
-    mus_arg = snap_r(dgroup_image, 0x1E8A);
-    memcpy(g1e8c, &dgroup_image[SOUND_OFF(0x1E8C)], sizeof g1e8c);
-    snd_len = snap_r(dgroup_image, 0x1E8E);
-    snd_delay = snap_r(dgroup_image, 0x1E90);
-    stream_note_delay = snap_r(dgroup_image, 0x1E92);
-    snd_one = snap_r(dgroup_image, 0x1E94);
+    sound->backend_port = (dos_uint)snap_r(dgroup_image, 0x1830);
+    sound->cue_scale = snap_r(dgroup_image, 0x1E84);
+    sound->cue_scale_adjust = snap_r(dgroup_image, 0x1E86);
+    sound->cue_position = snap_r(dgroup_image, 0x1E88);
+    sound->cue_index = snap_r(dgroup_image, 0x1E8A);
+    memcpy(sound->cue_delay_fraction, &dgroup_image[SOUND_OFF(0x1E8C)], sizeof sound->cue_delay_fraction);
+    sound->cue_length = snap_r(dgroup_image, 0x1E8E);
+    sound->cue_delay = snap_r(dgroup_image, 0x1E90);
+    sound->cue_note_delay = snap_r(dgroup_image, 0x1E92);
+    sound->cue_control = snap_r(dgroup_image, 0x1E94);
 
-    sound_request_count = (dos_int)dos_rd16(&dgroup_image[SOUND_REQUEST_COUNT_OFF]);
+    sound->suspended_requests = (dos_int)dos_rd16(&dgroup_image[SOUND_REQUEST_COUNT_OFF]);
 }
 
 /* ===========================================================================
@@ -385,24 +380,25 @@ void sound_driver_restore(const uint8_t *dgroup_image)
  * `!sound_request_count && (sound_enabled || music_enabled)` gate). */
 void sound_tick_entry(void)
 {
-    g_tick++;
+    struct sound_state *sound = &game_active_session()->sound;
+    sound->service_ticks++;
 
-    v_b[0] = 0;
-    v_b[1] = 0;
-    v_b[2] = 0;
-    v_b[3] = 0;
+    sound->voice_blocked[0] = 0;
+    sound->voice_blocked[1] = 0;
+    sound->voice_blocked[2] = 0;
+    sound->voice_blocked[3] = 0;
 
     if (sound_cue_pending()) {
         sound_tick_step();
-        if (snd_mode == 0)
+        if (sound->voice_mode == 0)
             return;
         /* ASM: `cmp snd_backend_mode,0 / jne tick_l1` -- v_b[0]=1 only for
            backend mode 0 (PC speaker); every other mode falls straight
            through to the pump call below untouched. */
-        if (snd_backend_mode == 0)
-            v_b[0] = 1;
+        if (sound->backend == 0)
+            sound->voice_blocked[0] = 1;
         sound_voice_pump_loop();
-    } else if (snd_mode != 0) {
+    } else if (sound->voice_mode != 0) {
         sound_voice_pump_loop();
     }
 }
@@ -422,28 +418,29 @@ void sound_tick_entry(void)
  * degenerate/not-yet-loaded state; see the port report. */
 static void sound_voice_pump_loop(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     int guard;
 
-    if (snd_mode != 2)
+    if (sound->voice_mode != 2)
         sound_voice_table_prime();
 
     for (guard = 0; guard < SOUND_LOOP_GUARD_MAX; guard++) {
         sound_voice_service_loop();
 
-        if (snd_mode != 0 || snd_flag2 == 0)
+        if (sound->voice_mode != 0 || sound->repeat_flag == 0)
             break;
 
         {
             dos_int i;
             for (i = 0; i < SOUND_VOICE_COUNT_MAX; i++)
-                voice_stream_cursor_table[i] = voice_stream_base_table[i];
+                sound->voice_positions[i] = sound->voice_starts[i];
         }
         sound_voice_table_prime();
     }
     if (guard >= SOUND_LOOP_GUARD_MAX - 1)
         EMPIRES_TRACE("sound_voice_pump_loop GUARD HIT nvoices=%d mode=%d flag2=%d on=%d nv3=%d cur0=%d",
-                      (int)snd_nvoices, (int)snd_mode, (int)snd_flag2, (int)sync_load_i16(&snd_on),
-                      (int)v_a[0], (int)voice_stream_cursor_table[0]);
+                      (int)sound->voice_count, (int)sound->voice_mode, (int)sound->repeat_flag, (int)sync_load_i16(&sound->stream_active),
+                      (int)sound->voice_active[0], (int)sound->voice_positions[0]);
 }
 
 /* F_C232 -- voice-table scanner: (re)prime every configured voice's
@@ -451,27 +448,28 @@ static void sound_voice_pump_loop(void)
  * command-stream cursor, unless that entry is the 0xFF end marker. */
 static void sound_voice_table_prime(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     dos_int voice;
-    dos_int count = snd_nvoices;
+    dos_int count = sound->voice_count;
 
-    snd_mode = 2;
-    g178a = 0;
+    sound->voice_mode = 2;
+    sound->voice_scale_adjust = 0;
 
     if (count > SOUND_VOICE_COUNT_MAX) count = SOUND_VOICE_COUNT_MAX;
     if (count < 0) count = 0;
 
     for (voice = 0; voice < count; voice++) {
-        dos_uint cursor = (dos_uint)voice_stream_cursor_table[voice];
+        dos_uint cursor = (dos_uint)sound->voice_positions[voice];
 
-        v_a[voice] = 0;
+        sound->voice_active[voice] = 0;
         if (voice_byte((uint16_t)cursor) != 0xFF) {
-            v_a[voice] = 2;
-            v_ctr[voice] = 0;
-            g17a4[voice] = 1;
-            v_hold[voice] = 0;
-            voice_rest_table[voice] = 0;
-            sound_region_word_set(g17f4, 0, voice, 0);
-            v_len[voice] = 6;
+            sound->voice_active[voice] = 2;
+            sound->voice_delays[voice] = 0;
+            sound->voice_modes[voice] = 1;
+            sound->voice_hold[voice] = 0;
+            sound->voice_rests[voice] = 0;
+            sound_region_word_set(sound->voice_delay_fractions, 0, voice, 0);
+            sound->voice_lengths[voice] = 6;
         }
     }
 }
@@ -492,28 +490,29 @@ static void sound_voice_table_prime(void)
  * ever sets it to 0, 1 or 4. */
 static void sound_voice_service_loop(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     dos_int voice = 0;
 
     do {
-        if (voice < SOUND_VOICE_COUNT_MAX && v_a[voice] != 0) {
-            if (v_ctr[voice] == 0)
+        if (voice < SOUND_VOICE_COUNT_MAX && sound->voice_active[voice] != 0) {
+            if (sound->voice_delays[voice] == 0)
                 sound_command_stream_dispatch(voice);
 
-            if (v_a[voice] != 0) {
-                v_ctr[voice] = dos_sub16(v_ctr[voice], 1);
-                if (snd_backend_mode != 1 && v_hold[voice] != 1) {
-                    dos_int len_minus_1 = dos_sub16(v_len[voice], 1);
-                    if (v_ctr[voice] == len_minus_1)
+            if (sound->voice_active[voice] != 0) {
+                sound->voice_delays[voice] = dos_sub16(sound->voice_delays[voice], 1);
+                if (sound->backend != 1 && sound->voice_hold[voice] != 1) {
+                    dos_int len_minus_1 = dos_sub16(sound->voice_lengths[voice], 1);
+                    if (sound->voice_delays[voice] == len_minus_1)
                         voice_disable(voice);
                 }
             }
         }
         voice++;
-    } while (voice < snd_nvoices && voice < SOUND_VOICE_COUNT_MAX);
+    } while (voice < sound->voice_count && voice < SOUND_VOICE_COUNT_MAX);
 
-    if (!(v_a[0] || v_a[1] || v_a[2] || v_a[3]))
+    if (!(sound->voice_active[0] || sound->voice_active[1] || sound->voice_active[2] || sound->voice_active[3]))
         sound_voices_reset_and_service();
-    else if (snd_backend_mode == 1)
+    else if (sound->backend == 1)
         sound_control_block_advance();
 }
 
@@ -525,16 +524,17 @@ static void sound_voice_service_loop(void)
  * back within the same tick). */
 static void sound_command_stream_dispatch(dos_int voice)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     int guard;
     for (guard = 0; guard < SOUND_LOOP_GUARD_MAX; guard++) {
-        dos_uint cursor = (dos_uint)voice_stream_cursor_table[voice];
+        dos_uint cursor = (dos_uint)sound->voice_positions[voice];
         uint8_t cmd_byte = voice_byte((uint16_t)cursor);
         uint8_t arg_byte = voice_byte((uint16_t)(cursor + 1));
         dos_int al = (dos_int)(cmd_byte & 0x0F);
         dos_int ah = (dos_int)(cmd_byte >> 4);
 
         if (al == 0x0F) { /* C2EA_command_f -- terminator: no cursor advance */
-            v_a[voice] = 0;
+            sound->voice_active[voice] = 0;
             voice_disable(voice);
             return;
         }
@@ -542,7 +542,7 @@ static void sound_command_stream_dispatch(dos_int voice)
         if (al == 0) { /* C2EA_command_zero -- explicit note-off */
             voice_disable(voice);
             (void)sound_command_value_derive(voice, (dos_int)arg_byte);
-            voice_rest_table[voice] = 1;
+            sound->voice_rests[voice] = 1;
         } else if (al == 0x0D) { /* C2EA_command_d -- secondary command */
             sound_secondary_cmd_dispatch(voice, ah, (dos_int)arg_byte);
             /* ASM computes `cmp v_ctr,0` here but the result is never
@@ -553,16 +553,16 @@ static void sound_command_stream_dispatch(dos_int voice)
         } else { /* default -- ordinary note command */
             sound_control_value_select(voice, al, ah);
             (void)sound_command_value_derive(voice, (dos_int)arg_byte);
-            voice_rest_table[voice] = 0;
+            sound->voice_rests[voice] = 0;
         }
 
-        voice_stream_cursor_table[voice] = dos_add16(voice_stream_cursor_table[voice], 2);
-        if (v_ctr[voice] != 0)
+        sound->voice_positions[voice] = dos_add16(sound->voice_positions[voice], 2);
+        if (sound->voice_delays[voice] != 0)
             return;
     }
     EMPIRES_TRACE("sound_command_stream_dispatch GUARD HIT voice=%d cur=%d byte0=%02x",
-                  (int)voice, (int)voice_stream_cursor_table[voice],
-                  (unsigned)voice_byte((uint16_t)voice_stream_cursor_table[voice]));
+                  (int)voice, (int)sound->voice_positions[voice],
+                  (unsigned)voice_byte((uint16_t)sound->voice_positions[voice]));
 }
 
 /* F_C359 -- select and submit one value from the sound control state
@@ -573,9 +573,10 @@ static void sound_command_stream_dispatch(dos_int voice)
  * 2). */
 static void sound_control_value_select(dos_int voice, dos_int al, dos_int ah)
 {
-    if (snd_backend_mode == 1) {
+    struct sound_state *sound = &game_active_session()->sound;
+    if (sound->backend == 1) {
         if (voice == 3) { /* C359_reset_voice: SI==6 was voice index 3 */
-            if (v_b[3] == 0) {
+            if (sound->voice_blocked[3] == 0) {
                 dos_int reg = dos_add16(dos_sub16(al, 1), 0xE0);
                 opl_port_write_byte(reg);
             }
@@ -598,7 +599,7 @@ static void sound_control_value_select(dos_int voice, dos_int al, dos_int ah)
         return;
     }
 
-    if (snd_backend_mode == 2) {
+    if (sound->backend == 2) {
         dos_int a = dos_sub16(al, 1);
         dos_int term = dos_i16((int32_t)(uint8_t)(ah * 12)); /* ah*8 + ah*4, byte-truncated */
         dos_int queued = dos_i16((int32_t)(uint8_t)dos_add16(a, term));
@@ -676,10 +677,11 @@ static dos_int decode_scaled_value(dos_int arg_byte, dos_int base, uint8_t *prog
  * for symmetry/testability). */
 static dos_int sound_command_value_derive(dos_int voice, dos_int arg_byte)
 {
-    dos_int bx = decode_scaled_value(arg_byte, dos_add16(g1788, g178a), &g17f4[(int)voice * 2]);
+    struct sound_state *sound = &game_active_session()->sound;
+    dos_int bx = decode_scaled_value(arg_byte, dos_add16(sound->voice_scale, sound->voice_scale_adjust), &sound->voice_delay_fractions[(int)voice * 2]);
 
-    v_ctr[voice] = bx;
-    sound_region_word_set(sound_region_17C4, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
+    sound->voice_delays[voice] = bx;
+    sound_region_word_set(sound->pause_stream_words, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
     return bx;
 }
 
@@ -712,6 +714,7 @@ static uint8_t stream_byte_at(unsigned index, unsigned pos)
  * opl_port_write_byte. */
 static void sound_control_block_advance(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     dos_int voice;
     uint8_t reg_base = 0x90;
 
@@ -719,39 +722,39 @@ static void sound_control_block_advance(void)
         dos_int render_byte = -1; /* -1 = "no render this tick" (C440_slot_done) */
         int go_select_char = 0;
 
-        if (v_b[voice] != 0 || v_a[voice] == 0)
+        if (sound->voice_blocked[voice] != 0 || sound->voice_active[voice] == 0)
             continue;
 
         {
-            dos_int pending = sound_region_word_get(sound_region_17C4, SOUND_REGION_VOICE_PENDING_OFF, voice);
+            dos_int pending = sound_region_word_get(sound->pause_stream_words, SOUND_REGION_VOICE_PENDING_OFF, voice);
 
             if (pending == 1) {
-                sound_region_word_set(sound_region_17C4, SOUND_REGION_VOICE_PENDING_OFF, voice, 0);
+                sound_region_word_set(sound->pause_stream_words, SOUND_REGION_VOICE_PENDING_OFF, voice, 0);
                 {
-                    dos_int idx = sound_region_word_get(g17f4, 0, voice);
+                    dos_int idx = sound_region_word_get(sound->voice_delay_fractions, 0, voice);
 
                     if (idx < 2) {
-                        sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice, 0);
+                        sound_region_word_set(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice, 0);
                         {
-                            dos_int cur = sound_region_word_get(sound_region_17C4, SOUND_REGION_STATE_CURSOR_OFF, voice);
-                            sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice, cur);
+                            dos_int cur = sound_region_word_get(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_OFF, voice);
+                            sound_region_word_set(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice, cur);
                         }
                         go_select_char = 1;
                     } else if (idx == 3) {
                         go_select_char = 1;
                     } else {
-                        sound_region_word_set(g17f4, 0, voice, 0);
+                        sound_region_word_set(sound->voice_delay_fractions, 0, voice, 0);
                         go_select_char = 1;
                     }
                 }
-            } else if (voice_rest_table[voice] == 1) {
+            } else if (sound->voice_rests[voice] == 1) {
                 render_byte = 0x0F;
             } else {
-                dos_int idx = sound_region_word_get(g17f4, 0, voice);
+                dos_int idx = sound_region_word_get(sound->voice_delay_fractions, 0, voice);
 
-                if (idx == 1 || idx == 3 || v_hold[voice] == 1)
+                if (idx == 1 || idx == 3 || sound->voice_hold[voice] == 1)
                     go_select_char = 1;
-                else if (v_ctr[voice] <= v_len[voice]) /* ASM `jng` -- signed <= */
+                else if (sound->voice_delays[voice] <= sound->voice_lengths[voice]) /* ASM `jng` -- signed <= */
                     render_byte = 0x0F;
                 else
                     go_select_char = 1;
@@ -759,27 +762,27 @@ static void sound_control_block_advance(void)
         }
 
         if (go_select_char) {
-            dos_int mode = sound_region_word_get(sound_region_17C4, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice);
+            dos_int mode = sound_region_word_get(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice);
 
             if (mode == 0) {
-                dos_int cursor_next = sound_region_word_get(sound_region_17C4, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice);
+                dos_int cursor_next = sound_region_word_get(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice);
                 unsigned idxv = sound_stream_cursor_index((uint16_t)cursor_next);
                 unsigned posv = sound_stream_cursor_pos((uint16_t)cursor_next);
                 uint8_t byte = stream_byte_at(idxv, posv);
 
-                sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice,
+                sound_region_word_set(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_NEXT_OFF, voice,
                                        (dos_int)sound_stream_cursor_encode(idxv, posv + 1));
 
                 if (byte != 0xFF) {
                     render_byte = (dos_int)byte;
                 } else {
-                    sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice, 1);
+                    sound_region_word_set(sound->pause_stream_words, SOUND_REGION_STATE_CURSOR_MODE_OFF, voice, 1);
                     render_byte = -1;
                 }
             } else if (mode > 1) {
                 render_byte = 0x0F;
             } else {
-                render_byte = sound_region_word_get(sound_region_17C4, SOUND_REGION_STATE_TEXT_OFF, voice);
+                render_byte = sound_region_word_get(sound->pause_stream_words, SOUND_REGION_STATE_TEXT_OFF, voice);
             }
         }
 
@@ -812,11 +815,12 @@ static void sound_secondary_cmd_dispatch(dos_int voice, dos_int ah, dos_int al)
  * new note length. */
 static void sound_command_flags_update(dos_int voice, dos_int al)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     if (al == 0) {
-        v_hold[voice] = 1;
+        sound->voice_hold[voice] = 1;
     } else {
-        v_hold[voice] = 0;
-        v_len[voice] = (dos_int)((dos_uint)al & 0xFF);
+        sound->voice_hold[voice] = 0;
+        sound->voice_lengths[voice] = (dos_int)((dos_uint)al & 0xFF);
     }
 }
 
@@ -852,7 +856,7 @@ static void percent_scale_store(dos_int al, dos_int ah, dos_int base_val, dos_in
 
 static void voice_percent_scale_store(dos_int al, dos_int ah)
 {
-    percent_scale_store(al, ah, g1788, &g178a);
+    percent_scale_store(al, ah, game_active_session()->sound.voice_scale, &game_active_session()->sound.voice_scale_adjust);
 }
 
 /* ===========================================================================
@@ -862,7 +866,7 @@ static void voice_percent_scale_store(dos_int al, dos_int ah)
 /* F_C59A -- scale a raw 0..63 value by 4, store through g1788. */
 static void sound_param_scale4(dos_int al)
 {
-    g1788 = (dos_int)(((dos_uint)al & 0xFF) << 2);
+    game_active_session()->sound.voice_scale = (dos_int)(((dos_uint)al & 0xFF) << 2);
 }
 
 /* ===========================================================================
@@ -872,7 +876,7 @@ static void sound_param_scale4(dos_int al)
 /* F_C5A8 -- store AL (zero-extended) through voice_dur_table (g17a4). */
 static void f_c5a8(dos_int voice, dos_int al)
 {
-    g17a4[voice] = (dos_int)((dos_uint)al & 0xFF);
+    game_active_session()->sound.voice_modes[voice] = (dos_int)((dos_uint)al & 0xFF);
 }
 
 /* F_C5B3 -- select an entry from the 36-entry OPL-byte-stream table
@@ -892,14 +896,14 @@ static void sound_table_word_select_store(dos_int voice, dos_int al)
     if (idx >= count)
         idx = SOUND_STREAM_INDEX_MASK; /* out of range: encodes to an invalid table */
 
-    sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_CURSOR_OFF, voice,
+    sound_region_word_set(game_active_session()->sound.pause_stream_words, SOUND_REGION_STATE_CURSOR_OFF, voice,
                            (dos_int)sound_stream_cursor_encode(idx, 0));
 }
 
 /* F_C5C6 -- store AL (zero-extended) through state_text. */
 static void f_c5c6(dos_int voice, dos_int al)
 {
-    sound_region_word_set(sound_region_17C4, SOUND_REGION_STATE_TEXT_OFF, voice, (dos_int)((dos_uint)al & 0xFF));
+    sound_region_word_set(game_active_session()->sound.pause_stream_words, SOUND_REGION_STATE_TEXT_OFF, voice, (dos_int)((dos_uint)al & 0xFF));
 }
 
 /* ===========================================================================
@@ -918,12 +922,13 @@ static void f_c5c6(dos_int voice, dos_int al)
  * branch. */
 static void voice_command_decode_apply(dos_int voice, dos_int arg_byte, dos_int ah)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     dos_int dx = (dos_int)(arg_byte & 0xFF);
 
     if (dx == 0) {
         voice_disable(voice);
-        voice_rest_table[voice] = 1;
-    } else if (snd_backend_mode == 1) {
+        sound->voice_rests[voice] = 1;
+    } else if (sound->backend == 1) {
         dos_int bx = dos_mul16(dx, 3);
         bx = (dos_int)((dos_uint)bx >> 2);
         bx = dos_add16(bx, 1);
@@ -943,10 +948,10 @@ static void voice_command_decode_apply(dos_int voice, dos_int arg_byte, dos_int 
                 sound_pit_divisor_program(voice, freq);
             }
         }
-        sound_region_word_set(sound_region_17C4, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
-        voice_rest_table[voice] = 0;
-    } else if (snd_backend_mode == 2) {
-        sound_region_word_set(sound_region_17C4, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
+        sound_region_word_set(sound->pause_stream_words, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
+        sound->voice_rests[voice] = 0;
+    } else if (sound->backend == 2) {
+        sound_region_word_set(sound->pause_stream_words, SOUND_REGION_VOICE_PENDING_OFF, voice, 1);
     } else {
         /* backend 0 (backend "3" never persists past sound_backend_select_
            init -- see port report). sound_dispatch_182C[0] == &notetab[0]
@@ -961,7 +966,7 @@ static void voice_command_decode_apply(dos_int voice, dos_int arg_byte, dos_int 
         voice_enable(voice);
     }
 
-    v_ctr[voice] = g17a4[voice];
+    sound->voice_delays[voice] = sound->voice_modes[voice];
 }
 
 /* F_C678 -- enable a voice: open the speaker gate (mode 0/1) or hand its
@@ -973,13 +978,14 @@ static void voice_command_decode_apply(dos_int voice, dos_int arg_byte, dos_int 
  * (v_b) is set. */
 static void voice_enable(dos_int voice)
 {
-    if (v_b[voice] != 0)
+    struct sound_state *sound = &game_active_session()->sound;
+    if (sound->voice_blocked[voice] != 0)
         return;
 
-    if (snd_backend_mode == 1)
+    if (sound->backend == 1)
         sound_backend_speaker_gate(1, 1);
-    else if (snd_backend_mode == 2)
-        voice_bank_retune_on((dos_uint)voice, voice_retune_base_table[voice]);
+    else if (sound->backend == 2)
+        voice_bank_retune_on((dos_uint)voice, sound->voice_retune_value[voice]);
     else
         sound_backend_speaker_gate(1, 0);
 }
@@ -991,16 +997,17 @@ static void voice_enable(dos_int voice)
  * nibble-port writes total for one disable call. */
 static void voice_disable(dos_int voice)
 {
-    if (v_b[voice] != 0)
+    struct sound_state *sound = &game_active_session()->sound;
+    if (sound->voice_blocked[voice] != 0)
         return;
 
-    if (snd_backend_mode == 1) {
+    if (sound->backend == 1) {
         uint8_t si2 = (uint8_t)((uint8_t)voice * 2);
         uint8_t reg = (uint8_t)(((uint8_t)(si2 << 4)) + 0x90);
         reg = (uint8_t)(reg | 0x0F);
         opl_port_write_byte((dos_int)reg);
         sound_pit_divisor_program(voice, 0);
-    } else if (snd_backend_mode == 2) {
+    } else if (sound->backend == 2) {
         voice_bank_update((dos_int)voice);
     } else {
         sound_backend_speaker_gate(0, 0);
@@ -1013,17 +1020,18 @@ static void voice_disable(dos_int voice)
  * the voice's v_b gate is set. */
 static void sound_pit_divisor_program(dos_int voice, dos_int ax)
 {
-    if (v_b[voice] != 0)
+    struct sound_state *sound = &game_active_session()->sound;
+    if (sound->voice_blocked[voice] != 0)
         return;
 
-    if (snd_backend_mode == 1) {
+    if (sound->backend == 1) {
         uint8_t si = (uint8_t)((uint8_t)voice * 2);
         uint8_t reg = (uint8_t)(((uint8_t)(si << 4)) + 0x80);
         reg = (uint8_t)(reg | (((uint16_t)(dos_uint)ax) & 0x0F));
         opl_port_write_byte((dos_int)reg);
         opl_port_write_byte((dos_int)(uint8_t)(((dos_uint)ax) >> 4));
-    } else if (snd_backend_mode == 2) {
-        voice_retune_base_table[voice] = ax;
+    } else if (sound->backend == 2) {
+        sound->voice_retune_value[voice] = ax;
     } else {
         sound_backend_pit_divisor((uint16_t)(dos_uint)ax);
     }
@@ -1038,17 +1046,18 @@ static void sound_pit_divisor_program(dos_int voice, dos_int ax)
  * or apply the backend-mode==2 voice-count override. */
 static void sound_voices_reset_and_service(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     dos_int voice;
-    dos_int count = snd_nvoices;
+    dos_int count = sound->voice_count;
 
-    snd_mode = 0;
-    snd_hi = -1;
+    sound->voice_mode = 0;
+    sound->voice_index = -1;
 
     if (count > SOUND_VOICE_COUNT_MAX) count = SOUND_VOICE_COUNT_MAX;
     if (count < 0) count = 0;
 
     for (voice = 0; voice < count; voice++) {
-        v_a[voice] = 0;
+        sound->voice_active[voice] = 0;
         voice_disable(voice);
     }
 }
@@ -1065,21 +1074,22 @@ static void sound_voices_reset_and_service(void)
  * only sensible reading -- see port report). */
 void sound_backend_select_init(void)
 {
-    dos_int mode = snd_backend_mode;
+    struct sound_state *sound = &game_active_session()->sound;
+    dos_int mode = sound->backend;
 
     if (mode == 1) {
-        opl_port = 0xC0;
-        snd_nvoices = 4;
+        sound->backend_port = 0xC0;
+        sound->voice_count = 4;
         voice_enable(0);
     } else if (mode == 2) {
-        snd_nvoices = 4;
+        sound->voice_count = 4;
         opl_init();
     } else if (mode == 3) {
-        opl_port = 0x205;
-        snd_nvoices = 4;
-        snd_backend_mode = 1;
+        sound->backend_port = 0x205;
+        sound->voice_count = 4;
+        sound->backend = 1;
     } else {
-        snd_nvoices = 1;
+        sound->voice_count = 1;
     }
 }
 
@@ -1089,37 +1099,38 @@ void sound_backend_select_init(void)
  * order. */
 void sound_voice_table_reload(dos_int v)
 {
-    snd_hi = v;
-    if (music_enabled == 0)
+    struct sound_state *sound = &game_active_session()->sound;
+    sound->voice_index = v;
+    if (sound->music_enabled == 0)
         return;
 
-    if (snd_backend_mode == 2) {
+    if (sound->backend == 2) {
         (void)record_panel_rebuild();
-        snd_nvoices = 4;
+        sound->voice_count = 4;
     }
 
     {
-        int shift = (snd_backend_mode == 0) ? 1 : 3;
+        int shift = (sound->backend == 0) ? 1 : 3;
         uint16_t di = (uint16_t)(((uint16_t)(dos_uint)v) << shift);
         dos_int voice;
-        dos_int count = snd_nvoices;
+        dos_int count = sound->voice_count;
 
-        di = (uint16_t)(di + (uint16_t)(dos_uint)snd_base2);
+        di = (uint16_t)(di + (uint16_t)(dos_uint)sound->voice_base);
 
         if (count > SOUND_VOICE_COUNT_MAX) count = SOUND_VOICE_COUNT_MAX;
         if (count < 0) count = 0;
 
         for (voice = 0; voice < count; voice++) {
             dos_uint word = voice_word(di);
-            dos_int value = (dos_int)dos_uadd16(word, (dos_uint)snd_base2);
+            dos_int value = (dos_int)dos_uadd16(word, (dos_uint)sound->voice_base);
 
-            voice_stream_cursor_table[voice] = value;
-            voice_stream_base_table[voice] = value;
+            sound->voice_positions[voice] = value;
+            sound->voice_starts[voice] = value;
             di = (uint16_t)(di + 2);
         }
     }
 
-    snd_mode = 1;
+    sound->voice_mode = 1;
 }
 
 /* F_C834 -- reset each configured voice, retain voice count. ASM
@@ -1131,26 +1142,27 @@ void sound_voice_table_reload(dos_int v)
  * faithfully (net effect: always zero) for documentation fidelity. */
 void sound_voices_reset(void)
 {
-    dos_int orig_nvoices = snd_nvoices;
+    struct sound_state *sound = &game_active_session()->sound;
+    dos_int orig_nvoices = sound->voice_count;
     dos_int count = orig_nvoices;
     dos_int voice;
 
-    snd_mode = 0;
-    snd_hi = -1;
+    sound->voice_mode = 0;
+    sound->voice_index = -1;
 
-    if (snd_backend_mode == 2)
-        snd_nvoices = 4; /* see comment above: provably undone below */
+    if (sound->backend == 2)
+        sound->voice_count = 4; /* see comment above: provably undone below */
 
     if (count > SOUND_VOICE_COUNT_MAX) count = SOUND_VOICE_COUNT_MAX;
     if (count < 0) count = 0;
 
     for (voice = 0; voice < count; voice++) {
-        v_a[voice] = 0;
-        v_b[voice] = 0;
+        sound->voice_active[voice] = 0;
+        sound->voice_blocked[voice] = 0;
         voice_disable(voice);
     }
 
-    snd_nvoices = orig_nvoices;
+    sound->voice_count = orig_nvoices;
 }
 
 /* F_C877 -- submit a disabled-voice update for every voice (backend mode
@@ -1159,7 +1171,7 @@ void sound_voices_reset(void)
  * Caller: src/SNDREQ.C (sound_start). */
 void sound_voices_disable_all(void)
 {
-    dos_int count = (snd_backend_mode == 2) ? (dos_int)4 : snd_nvoices;
+    dos_int count = (game_active_session()->sound.backend == 2) ? (dos_int)4 : game_active_session()->sound.voice_count;
     dos_int voice;
 
     if (count > SOUND_VOICE_COUNT_MAX) count = SOUND_VOICE_COUNT_MAX;
@@ -1204,19 +1216,20 @@ static void opl_port_write_byte(dos_int al)
  * speaker off at its last tick (snd_delay == snd_len-1). */
 static void sound_tick_step(void)
 {
-    if (snd_delay == 0) {
+    struct sound_state *sound = &game_active_session()->sound;
+    if (sound->cue_delay == 0) {
         sound_stream_command_step();
         if (!sound_cue_pending())
             return;
     }
 
-    snd_delay = dos_sub16(snd_delay, 1);
-    if (snd_one == 1)
+    sound->cue_delay = dos_sub16(sound->cue_delay, 1);
+    if (sound->cue_control == 1)
         return;
 
     {
-        dos_int len_minus_1 = dos_sub16(snd_len, 1);
-        if (snd_delay == len_minus_1)
+        dos_int len_minus_1 = dos_sub16(sound->cue_length, 1);
+        if (sound->cue_delay == len_minus_1)
             speaker_gate_off();
     }
 }
@@ -1233,20 +1246,21 @@ static void sound_tick_step(void)
  * stop) it takes. */
 static void sound_stream_command_step(void)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     int guard;
     for (guard = 0; guard < SOUND_LOOP_GUARD_MAX; guard++) {
-        uint8_t cmd_byte = resource_byte((uint16_t)mus_ptr);
-        uint8_t arg_byte = resource_byte((uint16_t)(mus_ptr + 1));
+        uint8_t cmd_byte = resource_byte((uint16_t)sound->cue_position);
+        uint8_t arg_byte = resource_byte((uint16_t)(sound->cue_position + 1));
         dos_int al = (dos_int)(cmd_byte & 0x0F);
         dos_int ah = (dos_int)(cmd_byte >> 4);
 
         if (al == 0x0F) {
             speaker_gate_off();
-            if (mus_flag == 0) {
+            if (sound->stream_flags == 0) {
                 sound_stop_reset();
             } else {
-                stream_control_block_arm(mus_arg);
-                snd_delay = dos_add16(snd_delay, 1);
+                stream_control_block_arm(sound->cue_index);
+                sound->cue_delay = dos_add16(sound->cue_delay, 1);
             }
             return;
         }
@@ -1266,12 +1280,12 @@ static void sound_stream_command_step(void)
             sound_stream_delay_decode((dos_int)arg_byte);
         }
 
-        mus_ptr = dos_add16(mus_ptr, 2);
-        if (snd_delay != 0)
+        sound->cue_position = dos_add16(sound->cue_position, 2);
+        if (sound->cue_delay != 0)
             return;
     }
     EMPIRES_TRACE("sound_stream_command_step GUARD HIT mus_ptr=%d byte0=%02x mus_flag=%d",
-                  (int)mus_ptr, (unsigned)resource_byte((uint16_t)mus_ptr), (int)mus_flag);
+                  (int)sound->cue_position, (unsigned)resource_byte((uint16_t)sound->cue_position), (int)sound->stream_flags);
 }
 
 /* ===========================================================================
@@ -1307,7 +1321,8 @@ static void sound_note_dispatch(dos_int note_al, dos_int shift_ah)
  * shared algorithm with sound_command_value_derive. */
 static void sound_stream_delay_decode(dos_int arg_byte)
 {
-    snd_delay = decode_scaled_value(arg_byte, dos_add16(g1e84, g1e86), g1e8c);
+    struct sound_state *sound = &game_active_session()->sound;
+    sound->cue_delay = decode_scaled_value(arg_byte, dos_add16(sound->cue_scale, sound->cue_scale_adjust), sound->cue_delay_fraction);
 }
 
 /* F_CA03 -- dispatch one control-block command by AH selector. */
@@ -1326,11 +1341,12 @@ static void sound_ctlblock_command_dispatch(dos_int ah, dos_int al)
 /* F_CA35 -- latch or clear the control block's one-shot/length pair. */
 static void sound_ctlblock_flags_latch(dos_int al)
 {
+    struct sound_state *sound = &game_active_session()->sound;
     if (al == 0) {
-        snd_one = 1;
+        sound->cue_control = 1;
     } else {
-        snd_one = 0;
-        snd_len = (dos_int)((dos_uint)al & 0xFF);
+        sound->cue_control = 0;
+        sound->cue_length = (dos_int)((dos_uint)al & 0xFF);
     }
 }
 
@@ -1338,19 +1354,19 @@ static void sound_ctlblock_flags_latch(dos_int al)
  * F_C567 (voice_percent_scale_store above). */
 static void stream_percent_scale_store(dos_int al, dos_int ah)
 {
-    percent_scale_store(al, ah, g1e84, &g1e86);
+    percent_scale_store(al, ah, game_active_session()->sound.cue_scale, &game_active_session()->sound.cue_scale_adjust);
 }
 
 /* F_CA83 -- scale a raw 0..63 value by 4, store through g1e84. */
 static void stream_base_value_set(dos_int al)
 {
-    g1e84 = (dos_int)(((dos_uint)al & 0xFF) << 2);
+    game_active_session()->sound.cue_scale = (dos_int)(((dos_uint)al & 0xFF) << 2);
 }
 
 /* F_CA91 -- store AL (zero-extended) through stream_note_delay. */
 static void stream_note_delay_set(dos_int al)
 {
-    stream_note_delay = (dos_int)((dos_uint)al & 0xFF);
+    game_active_session()->sound.cue_note_delay = (dos_int)((dos_uint)al & 0xFF);
 }
 
 /* ===========================================================================
@@ -1376,7 +1392,7 @@ static void stream_note_program(dos_int arg_byte, dos_int ah)
         pit_channel2_set_divisor(value);
         speaker_gate_on();
     }
-    snd_delay = stream_note_delay;
+    game_active_session()->sound.cue_delay = game_active_session()->sound.cue_note_delay;
 }
 
 /* ===========================================================================
@@ -1388,25 +1404,25 @@ static void stream_note_program(dos_int arg_byte, dos_int ah)
 /* F_CAD0 -- open the PC-speaker gate. */
 static void speaker_gate_on(void)
 {
-    g_origin = SOUND_ORIGIN_EFFECTS;
+    game_active_session()->sound.origin = SOUND_ORIGIN_EFFECTS;
     sound_backend_speaker_gate(1, 0);
-    g_origin = SOUND_ORIGIN_MUSIC;
+    game_active_session()->sound.origin = SOUND_ORIGIN_MUSIC;
 }
 
 /* F_CADB -- close the PC-speaker gate. */
 static void speaker_gate_off(void)
 {
-    g_origin = SOUND_ORIGIN_EFFECTS;
+    game_active_session()->sound.origin = SOUND_ORIGIN_EFFECTS;
     sound_backend_speaker_gate(0, 0);
-    g_origin = SOUND_ORIGIN_MUSIC;
+    game_active_session()->sound.origin = SOUND_ORIGIN_MUSIC;
 }
 
 /* F_CAE6 -- program PIT channel 2 with the divisor in `ax`. */
 static void pit_channel2_set_divisor(dos_int ax)
 {
-    g_origin = SOUND_ORIGIN_EFFECTS;
+    game_active_session()->sound.origin = SOUND_ORIGIN_EFFECTS;
     sound_backend_pit_divisor((uint16_t)(dos_uint)ax);
-    g_origin = SOUND_ORIGIN_MUSIC;
+    game_active_session()->sound.origin = SOUND_ORIGIN_MUSIC;
 }
 
 /* ===========================================================================
@@ -1420,41 +1436,37 @@ static void pit_channel2_set_divisor(dos_int ax)
  * after boot/reset always passes. Callers: ~15 historical C sources files (BOARD.C,
  * GAME.C, HITTEST.C, INTRO.C, LEVEL.C, PUZZLE.C, ROUNDEND.C, ...); also
  * asm/SPRITES.ASM's bytecode interpreter (ASM-to-ASM). */
-#ifdef EMPIRES_ROUTE_OBSERVERS
-static sound_request_observer_fn s_request_observer;
-
-void sound_set_request_observer(sound_request_observer_fn observer)
+void sound_set_cue_sink(sound_cue_sink sink, void *context)
 {
-    s_request_observer = observer;
+    game_active_session()->sound.cue_sink = sink;
+    game_active_session()->sound.cue_context = context;
 }
-#endif
 
 void stream_control_block_arm(dos_int n)
 {
-#ifdef EMPIRES_ROUTE_OBSERVERS
-    if (s_request_observer)
-        s_request_observer(n);
-#endif
-    if (sound_enabled == 0)
+    const struct sound_state *sound = &game_active_session()->sound;
+    if (sound->cue_sink)
+        sound->cue_sink(sound->cue_context, n);
+    if (game_active_session()->sound.effects_enabled == 0)
         return;
-    if ((dos_uint)n > (dos_uint)mus_arg)
+    if ((dos_uint)n > (dos_uint)game_active_session()->sound.cue_index)
         return;
 
-    mus_arg = n;
+    game_active_session()->sound.cue_index = n;
     {
         uint16_t off = (uint16_t)((uint16_t)(dos_uint)n << 1);
-        uint16_t di = (uint16_t)((uint16_t)(dos_uint)snd_base + off);
+        uint16_t di = (uint16_t)((uint16_t)(dos_uint)game_active_session()->sound.cue_base + off);
         dos_uint word = resource_word(di);
 
-        mus_ptr = (dos_int)dos_uadd16(word, (dos_uint)snd_base);
+        game_active_session()->sound.cue_position = (dos_int)dos_uadd16(word, (dos_uint)game_active_session()->sound.cue_base);
     }
-    snd_len = 6;
-    stream_note_delay = 1;
-    g1e86 = 0;
-    snd_delay = 0;
-    snd_one = 0;
-    dos_wr16(g1e8c, 0);
-    sync_store_i16(&snd_on, 2);
+    game_active_session()->sound.cue_length = 6;
+    game_active_session()->sound.cue_note_delay = 1;
+    game_active_session()->sound.cue_scale_adjust = 0;
+    game_active_session()->sound.cue_delay = 0;
+    game_active_session()->sound.cue_control = 0;
+    dos_wr16(game_active_session()->sound.cue_delay_fraction, 0);
+    sync_store_i16(&game_active_session()->sound.stream_active, 2);
 }
 
 /* ===========================================================================
@@ -1465,8 +1477,8 @@ void stream_control_block_arm(dos_int n)
  * then close the speaker gate. Callers: ~11 historical C sources files. */
 void sound_stop_reset(void)
 {
-    sync_store_i16(&snd_on, 0);
-    mus_arg = -1;
+    sync_store_i16(&game_active_session()->sound.stream_active, 0);
+    game_active_session()->sound.cue_index = -1;
     speaker_gate_off();
 }
 
@@ -1477,7 +1489,7 @@ void sound_cue_request(int16_t cue)
 
 bool sound_cue_pending(void)
 {
-    return sync_load_i16(&snd_on) != 0;
+    return sync_load_i16(&game_active_session()->sound.stream_active) != 0;
 }
 
 void sound_wait_for_cue(void)
@@ -1488,7 +1500,7 @@ void sound_wait_for_cue(void)
         return;
     }
     if (sound_cue_pending())
-        game_host_wait(GAME_WAIT_CUE, (dos_uint)mus_arg);
+        game_host_wait(GAME_WAIT_CUE, (dos_uint)game_active_session()->sound.cue_index);
     while (sound_cue_pending()) {
         if (timer_service_is_manual())
             timer_service_tick();
@@ -1499,7 +1511,7 @@ void sound_wait_for_cue(void)
 
 void sound_intro_stream_prime(void)
 {
-    sync_store_i16(&snd_on, 1);
+    sync_store_i16(&game_active_session()->sound.stream_active, 1);
 }
 
 void sound_intro_stream_reset(void)

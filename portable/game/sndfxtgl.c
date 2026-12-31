@@ -20,13 +20,14 @@
 
 void sound_effects_toggle(void)
 {
-    if (music_enabled) {
+    struct slot_state *slots = &game_active_session()->slots;
+    if (game_active_session()->sound.music_enabled) {
         sound_stop_reset(); sound_voices_reset();
-        music_enabled = sound_enabled = 0;
-        if (current_slot >= 0) slot_table[current_slot].music = slot_table[current_slot].sound = 0;
+        game_active_session()->sound.music_enabled = game_active_session()->sound.effects_enabled = 0;
+        if (slots->selected >= 0) slots->active[slots->selected].music = slots->active[slots->selected].sound = 0;
     } else {
-        music_enabled = sound_enabled = 1;
-        if (current_slot >= 0) slot_table[current_slot].music = slot_table[current_slot].sound = 1;
+        game_active_session()->sound.music_enabled = game_active_session()->sound.effects_enabled = 1;
+        if (slots->selected >= 0) slots->active[slots->selected].music = slots->active[slots->selected].sound = 1;
         music_resume_if_valid();
     }
 }

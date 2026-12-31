@@ -8,64 +8,17 @@
  * The drawing primitives (asm/RUNTIME_BLOCK.ASM) live in primitives.c.
  */
 #include "gfx.h"
-#include "game_data.h"   /* g94..g9a, gbc, g9c, gbe, gde, gfe: generated DATA */
+#include "game_data.h"
+#include "game_session.h"
 
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* portable/resource owns display_mode (DS:BFCD); src/VIDEO.C's `mode` is
- * the same DGROUP object under an unsigned-char view (see VIDEO.C's own
- * comment).  We keep one object and alias the historical second name. */
-extern dos_char display_mode;
-#define mode display_mode
-
-/* ---- DGROUP objects this module owns (tools/portable/state_ownership.json) */
-uint8_t *g3924[GFX_ROWS];
-dos_int  result;
-uint8_t *rect_queue_write_ptr;
-const uint8_t *gc0e0;
-dos_uint gc0de;
-dos_uint gc0e2;
-dos_uint gc0e4;
-dos_uint gc0e6;
-dos_int  dialog_line_height;
-
-uint8_t gfx_vram[GFX_VRAM_W * GFX_VRAM_H];
-uint8_t gfx_dac[256 * 3];
-uint32_t gfx_vram_generation;
-
-dos_int cur_idx;             /* DS:3902 */
-#define g3902 cur_idx        /* src/VIDEO.C's second name for the same word */
-dos_int g3904[16];           /* DS:3904 */
-
-
-/* Raw allocation backing g3924[]; historical DS:40CA/40CC (g40ca) held the
- * far pointer to this block.  Not part of the public interface: nothing
- * outside this file needs the DOS-style far-pointer/paragraph-normalize
- * dance video_alloc_framebuffer did (src/VIDEO.C F_0281); we allocate one
- * flat contiguous block instead (rows ARE contiguous per the architecture
- * doc, so `pointer += gfx_row_bytes()` from any row is legitimate). */
-static uint8_t *g40ca;
-
-/* Row stride of the block g40ca currently points at (src/VIDEO.C
- * video_alloc_framebuffer: w = 0x140 for display_mode 5, 0x50 for
- * display_mode 2, 0xA0 otherwise), set by the last gfx_framebuffer_init(). */
-static dos_int s_gfx_row_bytes = GFX_ROW_BYTES;
-
 dos_int gfx_row_bytes(void)
 {
-    return s_gfx_row_bytes;
+    return game_active_session()->surface.row_bytes;
 }
-
-/* Backing store for the dirty-rect queue that rect_queue_write_ptr walks.
- * The historical queue's capacity is owned by whatever consumes it
- * (unbuilt on this branch); portable/gfx just needs somewhere for the
- * pointer to advance into so gfx_wipe_rect/gfx_blit_bitmap/gfx_copy_rect's
- * `stosw`-pair appends have a valid destination during bring-up and tests.
- * 4 bytes/record, generous headroom for a full-screen worth of dirty rows. */
-#define RECT_QUEUE_CAPACITY (4u * 1024u)
-static uint8_t s_rect_queue[RECT_QUEUE_CAPACITY];
 
 /* ---- framebuffer allocation (src/VIDEO.C F_0281 video_alloc_framebuffer:
  * w = 0x140 for display_mode 5, 0x50 for display_mode 2, 0xA0 otherwise;
@@ -76,62 +29,66 @@ static uint8_t s_rect_queue[RECT_QUEUE_CAPACITY];
  * ("do not load palette here"). */
 void gfx_framebuffer_init(void)
 {
-    if (g40ca != NULL) {
+    struct surface_state *surface = &game_active_session()->surface;
+    if (surface->work_pixels != NULL) {
         gfx_framebuffer_shutdown();
     }
 
-    if (mode == 5)      s_gfx_row_bytes = GFX_ROW_BYTES_VGA;
-    else if (mode == 2) s_gfx_row_bytes = 0x50;
-    else                s_gfx_row_bytes = GFX_ROW_BYTES;
+    if (surface->display == 5)      surface->row_bytes = GFX_ROW_BYTES_VGA;
+    else if (surface->display == 2) surface->row_bytes = 0x50;
+    else                             surface->row_bytes = GFX_ROW_BYTES;
 
-    g40ca = (uint8_t *)calloc((size_t)s_gfx_row_bytes * GFX_ROWS, 1);
+    surface->work_pixels = calloc((size_t)surface->row_bytes * GFX_ROWS, 1);
     for (int i = 0; i < GFX_ROWS; i++) {
-        g3924[i] = g40ca + (size_t)i * s_gfx_row_bytes;
+        surface->rows[i] = surface->work_pixels + (size_t)i * surface->row_bytes;
     }
 
-    rect_queue_write_ptr = s_rect_queue;
-    memset(s_rect_queue, 0, sizeof s_rect_queue);
+    surface->dirty_next = surface->dirty_storage;
+    memset(surface->dirty_storage, 0, sizeof surface->dirty_storage);
 
-    memset(gfx_vram, 0, sizeof gfx_vram);
-    memset(gfx_dac, 0, sizeof gfx_dac);
-    gfx_vram_generation = 0;
+    memset(surface->visible, 0, sizeof surface->visible);
+    memset(surface->palette, 0, sizeof surface->palette);
+    surface->generation = 0;
 }
 
 void gfx_framebuffer_shutdown(void)
 {
-    free(g40ca);
-    g40ca = NULL;
+    struct surface_state *surface = &game_active_session()->surface;
+    free(surface->work_pixels);
+    surface->work_pixels = NULL;
     for (int i = 0; i < GFX_ROWS; i++) {
-        g3924[i] = NULL;
+        surface->rows[i] = NULL;
     }
-    rect_queue_write_ptr = NULL;
+    surface->dirty_next = NULL;
 }
 
 uint8_t *gfx_framebuffer(void)
 {
-    return g3924[0];
+    return game_active_session()->surface.rows[0];
 }
 
 /* ---- src/VIDEO.C F_01CE: gfx_color_select. */
 void gfx_color_select(dos_int i)
 {
-    cur_idx = i;
-    if (mode == 5)      result = g3904[i];
-    else if (mode == 2) result = gbe[i];
-    else                result = gfe[i];
+    struct surface_state *surface = &game_active_session()->surface;
+    surface->color_index = i;
+    if (surface->display == 5)      surface->ink = surface->vga_colors[i];
+    else if (surface->display == 2) surface->ink = surface->cga_colors[i];
+    else                             surface->ink = gfe[i];
 }
 
 /* ---- src/VIDEO.C F_020F: cur_color_index_get. */
 dos_int cur_color_index_get(void)
 {
-    return g3902;
+    return game_active_session()->surface.color_index;
 }
 
 /* ---- src/VIDEO.C F_0215: color_table_entry_set. */
 void color_table_entry_set(dos_int index, dos_int value1, dos_int value2)
 {
-    g3904[index] = value1;
-    g00be[index] = value2;
+    struct surface_state *surface = &game_active_session()->surface;
+    surface->vga_colors[index] = value1;
+    surface->cga_colors[index] = value2;
 }
 
 /* ---- src/VIDEO.C F_0232: color_lookup_tables_init (movmem g9c/gde, 0x20
@@ -140,8 +97,9 @@ void color_table_entry_set(dos_int index, dos_int value1, dos_int value2)
  * historical DS:9C/DS:DE source tables (see gfx_data_stub.c). */
 void color_lookup_tables_init_from(const uint8_t *g9c_src, const uint8_t *gde_src)
 {
-    memcpy((void *)g3904, g9c_src, 0x20);
-    memcpy((void *)gbe, gde_src, 0x20);
+    struct surface_state *surface = &game_active_session()->surface;
+    memcpy(surface->vga_colors, g9c_src, sizeof surface->vga_colors);
+    memcpy(surface->cga_colors, gde_src, sizeof surface->cga_colors);
 }
 
 void color_lookup_tables_init(void)
@@ -155,7 +113,8 @@ void color_lookup_tables_init(void)
  * call would have performed. */
 void video_load_palette(const uint8_t *dac6_rgb256)
 {
-    memcpy(gfx_dac, dac6_rgb256, sizeof gfx_dac);
+    struct surface_state *surface = &game_active_session()->surface;
+    memcpy(surface->palette, dac6_rgb256, sizeof surface->palette);
 }
 
 /* ---- src/VIDEO.C F_0355: rect_border_draw (4 edges via gfx_bar/gfx_vline,

@@ -186,8 +186,8 @@ static void dispatch_call(const char *scenario_name, const char *line)
          * test does not include). */
         int voice;
         for (voice = 0; voice < 4; voice++) {
-            voice_stream_cursor_table[voice] = 0;
-            voice_stream_base_table[voice] = 0;
+            game_active_session()->sound.voice_positions[voice] = 0;
+            game_active_session()->sound.voice_starts[voice] = 0;
         }
     } else if (sscanf(line, "arm %d", &arg) == 1) {
         stream_control_block_arm((dos_int)arg);

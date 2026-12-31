@@ -34,8 +34,8 @@
 
 void rect_queue_flush(void)
 {
-    const uint8_t *q = ui_gfx_blob;                 /* lds si, ui_gfx_blob */
-    const uint8_t *wp = rect_queue_write_ptr;        /* les cx, rect_queue_write_ptr */
+    const uint8_t *q = game_active_session()->archive.record;                 /* lds si, ui_gfx_blob */
+    const uint8_t *wp = game_active_session()->surface.dirty_next;        /* les cx, rect_queue_write_ptr */
     dos_uint count = (dos_uint)((wp - q) / (ptrdiff_t)RECT_QUEUE_RECORD_BYTES); /* sub cx,si; shr;shr */
 
     do {
@@ -50,5 +50,5 @@ void rect_queue_flush(void)
         count = (dos_uint)(count - 1); /* loop @@loop (post-decrement, wraps on 0) */
     } while (count != 0);
 
-    rect_queue_write_ptr = ui_gfx_blob; /* les bx,ui_gfx_blob; mov rect_queue_write_ptr,bx */
+    game_active_session()->surface.dirty_next = game_active_session()->archive.record; /* les bx,ui_gfx_blob; mov rect_queue_write_ptr,bx */
 }

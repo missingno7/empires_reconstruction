@@ -5,6 +5,16 @@
  */
 #include "game.h"
 
+uint8_t *opl_program(void)
+{
+    struct opl_state *opl = &game_active_session()->opl;
+    if (!opl->program_loaded) {
+        memcpy(opl->program, sound_instrument_region, sizeof opl->program);
+        opl->program_loaded = true;
+    }
+    return opl->program;
+}
+
 /* ---- F_D99B (original code at 0xD99B) ---- */
 /* F_D99B -- bring the OPL chip up: clear the note table, reset, silence the
    nine voices one at a time, then enable. */
@@ -43,9 +53,9 @@ void opl_set_enabled(dos_int f)
 {
     dos_int i;
 
-    opl_enabled = f ? 0x20 : 0;
+    game_active_session()->opl.enabled = f ? 0x20 : 0;
     for (i = 0; i < 0x12; i++) opl_write(voice_byte_table[i] + 0xe0, 0);
-    opl_write(1, opl_enabled);
+    opl_write(1, game_active_session()->opl.enabled);
 }
 
 
@@ -61,10 +71,11 @@ void opl_set_enabled(dos_int f)
    so no helper is needed for the derived-word store. */
 void music_set_tempo(dos_uint v)
 {
+    struct opl_state *opl = &game_active_session()->opl;
     if (v > 12) v = 12;
     if (v < 1) v = 1;
-    music_tempo = v;
-    music_tempo_scaled = music_tempo * 0x19;
+    opl->tempo = v;
+    opl->scaled_tempo = opl->tempo * 0x19;
 }
 
 
@@ -72,9 +83,10 @@ void music_set_tempo(dos_uint v)
 /* F_DA49 -- latch three bytes of global voice state and re-emit them. */
 void opl_set_depth_and_nts(dos_char a, dos_char b, dos_char c)
 {
-    opl_am_depth = a;
-    opl_vib_depth = b;
-    opl_note_select = c;
+    struct opl_state *opl = &game_active_session()->opl;
+    opl->amplitude_depth = a;
+    opl->vibrato_depth = b;
+    opl->note_select = c;
     opl_set_depth_flags();
     opl_set_note_select();
 }

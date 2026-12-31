@@ -26,6 +26,7 @@
  *    remainder) and keeps the C readable.  Any place this equivalence is
  *    not obviously safe is called out in a comment.
  */
+#include "game_session.h"
 #include "gfx.h"
 #include "gfx_drivers.h"
 
@@ -91,9 +92,9 @@ static uint16_t gfx_paint_bits(uint8_t *base, const uint8_t *bits, uint16_t coun
 /* ---- F_03A2 / bar: asm/RUNTIME_BLOCK.ASM 2255-2294 (runtime_bar_primitive). */
 void planar_bar(dos_int x, dos_int y, dos_int n)
 {
-    uint8_t al = (uint8_t)result;                       /* 2262 */
+    uint8_t al = (uint8_t)game_active_session()->surface.ink;                       /* 2262 */
     uint16_t cx = (uint16_t)n;                            /* 2263 */
-    uint8_t *rowptr = g3924[(uint16_t)y];                   /* 2264-2268 */
+    uint8_t *rowptr = game_active_session()->surface.rows[(uint16_t)y];                   /* 2264-2268 */
     uint16_t bx = (uint16_t)x;
     int odd = bx & 1u;                                        /* 2270: shr bx,1 -> CF = x&1 */
     bx = (uint16_t)(bx >> 1);
@@ -119,9 +120,9 @@ void planar_bar(dos_int x, dos_int y, dos_int n)
 /* ---- F_03A5 / vline: asm/RUNTIME_BLOCK.ASM 2296-2326 (runtime_f03a5). */
 void planar_vline(dos_int x, dos_int y, dos_int n)
 {
-    uint8_t al = (uint8_t)result;                        /* 2301 */
+    uint8_t al = (uint8_t)game_active_session()->surface.ink;                        /* 2301 */
     uint16_t cx = (uint16_t)n;                             /* 2302 */
-    uint8_t *di = g3924[(uint16_t)y];                        /* 2303-2306 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y];                        /* 2303-2306 */
     uint16_t bx = (uint16_t)x;
     int odd = bx & 1u;                                         /* 2308: shr bx,1 -> CF */
     bx = (uint16_t)(bx >> 1);
@@ -144,8 +145,8 @@ void planar_vline(dos_int x, dos_int y, dos_int n)
  * falling into the shared rt_1034 epilogue). */
 void planar_clear_rect(dos_int x, dos_int y, dos_int w, dos_int h)
 {
-    uint8_t al = (uint8_t)result;                          /* 2334 */
-    uint8_t *rowptr = g3924[(uint16_t)y];                     /* 2337-2340 */
+    uint8_t al = (uint8_t)game_active_session()->surface.ink;                          /* 2334 */
+    uint8_t *rowptr = game_active_session()->surface.rows[(uint16_t)y];                     /* 2337-2340 */
     uint16_t bx = (uint16_t)x;
     int xodd = bx & 1u;                                          /* 2342: shr bx,1 -> CF */
     bx = (uint16_t)(bx >> 1);
@@ -189,7 +190,7 @@ void planar_clear_rect(dos_int x, dos_int y, dos_int w, dos_int h)
 void planar_fill_rect(dos_int x, dos_int y, dos_int w, dos_int h)
 {
     uint16_t rows = (uint16_t)h;
-    uint8_t *rowptr = g3924[(uint16_t)y];                      /* 2401-2404 */
+    uint8_t *rowptr = game_active_session()->surface.rows[(uint16_t)y];                      /* 2401-2404 */
     uint16_t xcol = (uint16_t)((uint16_t)x >> 1);
     int xodd = ((uint16_t)x) & 1u;                                /* 2406: shr bx,1 -> CF */
     uint16_t wlocal = (uint16_t)w;
@@ -240,7 +241,7 @@ void planar_save_rect(dos_int x, dos_int y, dos_int w, dos_int h, uint8_t *buf)
     bx = (uint16_t)(bx - ax);                                            /* 2469 */
     bx = (uint16_t)(bx + 1u);                                              /* 2470: bx = inclusive byte width */
     uint16_t rows = (uint16_t)h;                                              /* 2471 */
-    const uint8_t *si = g3924[(uint16_t)y] + ax;                                 /* 2472-2476 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)y] + ax;                                 /* 2472-2476 */
     uint8_t *di = buf;
     dos_wr16(di, bx);                                                              /* 2478 */
     dos_wr16(di + 2, rows);                                                          /* 2479 */
@@ -258,7 +259,7 @@ void planar_save_rect(dos_int x, dos_int y, dos_int w, dos_int h, uint8_t *buf)
 void planar_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
 {
     uint16_t ax = (uint16_t)((uint16_t)x >> 1);                    /* 2502-2503 */
-    uint8_t *di = g3924[(uint16_t)y] + ax;                            /* 2504-2508 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + ax;                            /* 2504-2508 */
     const uint8_t *si = buf;
     uint16_t bx = dos_rd16(si); si += 2;                                /* 2510-2511 */
     uint16_t rows = dos_rd16(si); si += 2;                                /* 2512-2513 */
@@ -276,17 +277,19 @@ void planar_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
  * planar_blit_bitmap and planar_copy_rect's forward path. */
 static void gfx_dirty_queue_append(uint16_t y, uint16_t col, uint16_t rows, uint16_t bytes)
 {
-    dos_wr16(rect_queue_write_ptr, (uint16_t)((y << 8) | (col & 0xFFu)));
-    rect_queue_write_ptr += 2;
-    dos_wr16(rect_queue_write_ptr, (uint16_t)((rows << 8) | (bytes & 0xFFu)));
-    rect_queue_write_ptr += 2;
+    struct surface_state *surface = &game_active_session()->surface;
+    dos_wr16(surface->dirty_next, (uint16_t)((y << 8) | (col & 0xFFu)));
+    surface->dirty_next += 2;
+    dos_wr16(surface->dirty_next, (uint16_t)((rows << 8) | (bytes & 0xFFu)));
+    surface->dirty_next += 2;
 }
 
 /* ---- F_03B4 / wipe: asm/RUNTIME_BLOCK.ASM 2527-2585 (runtime_f03b4). */
 void planar_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2535-2541 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2542-2548 */
+    struct surface_state *surface = &game_active_session()->surface;
+    uint8_t *di = surface->rows[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2535-2541 */
+    const uint8_t *si = surface->rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2542-2548 */
     uint16_t bytes = (uint16_t)((uint16_t)w >> 1);                        /* 2549-2550 */
     uint16_t rows = (uint16_t)h;                                            /* 2551 */
     uint16_t stride_rem = (uint16_t)(GFX_ROW_BYTES - bytes);                  /* 2552-2553 */
@@ -295,7 +298,7 @@ void planar_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, 
         di += bytes; si += bytes;
         di += stride_rem; si += stride_rem;
     }
-    if (gbc == 1 && (uint16_t)dy < 0xC8u) {                                          /* 2565-2569 */
+    if (surface->queue_dirty == 1 && (uint16_t)dy < 0xC8u) {                                          /* 2565-2569 */
         gfx_dirty_queue_append((uint16_t)dy, (uint16_t)((uint16_t)dx >> 1),
                                 (uint16_t)h, bytes);                                     /* 2570-2580 */
     }
@@ -304,8 +307,8 @@ void planar_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, 
 /* ---- F_03B7 / copy_rect_flip_v: asm/RUNTIME_BLOCK.ASM 2586-2633 (runtime_f03b7). */
 void planar_copy_rect_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2594-2600 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2601-2607 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2594-2600 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2601-2607 */
     uint16_t bytes = (uint16_t)((uint16_t)w >> 1);                        /* 2608-2609 */
     uint16_t rows = (uint16_t)h;                                            /* 2610 */
     /* 2611-2618: `xchg ah,al` on (rows-1) then two adds is a byte-swap
@@ -322,8 +325,8 @@ void planar_copy_rect_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_i
 /* ---- F_03BA / copy_rect_flip_h: asm/RUNTIME_BLOCK.ASM 2634-2682 (runtime_f03ba). */
 void planar_copy_rect_flip_h(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2642-2648 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2649-2655 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2642-2648 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2649-2655 */
     uint16_t bytes = (uint16_t)((uint16_t)w >> 1);                        /* 2656-2657 */
     uint16_t rows = (uint16_t)h;                                            /* 2658 */
     di += bytes; di -= 1u;                                                    /* 2659-2660: right edge of dest rect */
@@ -342,8 +345,8 @@ void planar_copy_rect_flip_h(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_i
 /* ---- F_03BD / copy_rect_flip_hv: asm/RUNTIME_BLOCK.ASM 2683-2739 (runtime_f03bd). */
 void planar_copy_rect_flip_hv(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2691-2697 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2698-2704 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)dy] + ((uint16_t)dx >> 1);          /* 2691-2697 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2698-2704 */
     uint16_t bytes = (uint16_t)((uint16_t)w >> 1);                        /* 2705-2706 */
     uint16_t rows = (uint16_t)h;                                            /* 2707 */
     di += (size_t)(uint16_t)(rows - 1u) * GFX_ROW_BYTES;                       /* 2708-2715: byte-swap trick, last row */
@@ -368,8 +371,8 @@ void planar_copy_rect_flip_hv(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_
  * column to the left and repeats for h>>1 pairs. */
 void planar_copy_rect_split(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di0 = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);         /* 2748-2754 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2755-2761 */
+    uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + ((uint16_t)dx >> 1);         /* 2748-2754 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2755-2761 */
     uint16_t bytes = (uint16_t)((uint16_t)w >> 1);                        /* 2762-2763 */
     uint16_t pairs = (uint16_t)((uint16_t)h >> 1);                          /* 2764-2765 */
     di0 += pairs;                                                              /* 2766 */
@@ -406,8 +409,8 @@ void planar_copy_rect_split(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_in
  * "high_loop" writes the LOW nibble -- opposite of copy_rect_split). */
 void planar_copy_rect_split_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di0 = g3924[(uint16_t)dy] + ((uint16_t)dx >> 1);         /* 2825-2831 */
-    const uint8_t *si = g3924[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2832-2838 */
+    uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + ((uint16_t)dx >> 1);         /* 2825-2831 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + ((uint16_t)sx >> 1);      /* 2832-2838 */
     uint16_t worig = (uint16_t)w;                                          /* 2839-2840 */
     uint16_t bytes = (uint16_t)(worig >> 1);                                 /* 2841 */
     uint16_t pairs = (uint16_t)((uint16_t)h >> 1);                             /* 2842-2843 */
@@ -444,13 +447,14 @@ void planar_copy_rect_split_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h,
  * gc0e0 base; glyph bits live at gc0e0+gc0de+dataOffset. */
 dos_int planar_draw_char(dos_int x, dos_int y, dos_int glyph)
 {
+    const struct text_state *font = &game_active_session()->text;
     uint16_t g = (uint16_t)glyph;
-    uint16_t width = gc0e0[g + gc0e4];                       /* 2911-2914 */
-    uint8_t  lo  = gc0e0[g + gc0e6];                            /* 2915-2916 */
-    uint8_t  hib = gc0e0[g + gc0e2];                              /* 2917-2918 */
-    const uint8_t *si = gc0e0 + gc0de + (uint16_t)((hib << 8) | lo); /* 2919-2920 */
-    uint16_t rows = (uint16_t)dialog_line_height;                  /* 2921 */
-    uint8_t color = (uint8_t)result;                                  /* 2922-2923 */
+    uint16_t width = font->sheet[g + font->width_offset];                       /* 2911-2914 */
+    uint8_t  lo  = font->sheet[g + font->low_offset];                            /* 2915-2916 */
+    uint8_t  hib = font->sheet[g + font->high_offset];                              /* 2917-2918 */
+    const uint8_t *si = font->sheet + font->bitmap_offset + (uint16_t)((hib << 8) | lo); /* 2919-2920 */
+    uint16_t rows = (uint16_t)font->line_height;                  /* 2921 */
+    uint8_t color = (uint8_t)game_active_session()->surface.ink;                                  /* 2922-2923 */
     uint8_t dh = (uint8_t)(color & 0xF0u);                              /* 2941-2944 */
     uint8_t dl = (uint8_t)(color & 0x0Fu);
     int odd = ((uint16_t)x) & 1u;                                            /* 2929-2932 */
@@ -463,7 +467,7 @@ dos_int planar_draw_char(dos_int x, dos_int y, dos_int glyph)
      * so here we address each row directly through g3924 instead of
      * reproducing that remainder arithmetic against a stationary base. */
     for (uint16_t row = 0; row < rows; row++) {                                         /* 2945-3009 (even) / 3011-3074 (odd) */
-        uint8_t *row_base = g3924[(uint16_t)(y + (dos_int)row)] + xcol;                     /* 2924-2927, 2934 */
+        uint8_t *row_base = game_active_session()->surface.rows[(uint16_t)(y + (dos_int)row)] + xcol;                     /* 2924-2927, 2934 */
         si += gfx_paint_bits(row_base, si, width, odd, dh, dl);   /* consumes ceil(width/8) src bytes */
     }
     return (dos_int)width;                                                                /* 3075-3076: mov ax,bx; shr ax,1 */
@@ -473,7 +477,7 @@ dos_int planar_draw_char(dos_int x, dos_int y, dos_int glyph)
  * bitmap+0x20 holds a (bytesPerRow, rows) byte pair; data follows at +0x22. */
 void planar_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
 {
-    uint8_t *di = g3924[(uint16_t)y] + ((uint16_t)x >> 1);       /* 3099-3105 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + ((uint16_t)x >> 1);       /* 3099-3105 */
     const uint8_t *si = bitmap + 0x20;                              /* 3106-3107 */
     uint16_t bytes = si[0];                                           /* 3108-3110 */
     uint16_t rows  = si[1];                                             /* 3111-3112 */
@@ -484,7 +488,7 @@ void planar_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
         di += bytes; si += bytes;
         di += stride_rem;
     }
-    if (gbc == 1 && (uint16_t)y < 0xC8u) {                                      /* 3127-3131 */
+    if (game_active_session()->surface.queue_dirty == 1 && (uint16_t)y < 0xC8u) {                                      /* 3127-3131 */
         gfx_dirty_queue_append((uint16_t)y, (uint16_t)((uint16_t)x >> 1),
                                 rows, bytes);                                       /* 3132-3141 */
     }
@@ -496,6 +500,7 @@ void planar_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
  * Transparency: dst = (dst & mask(src)) | src via gfx_transparency_mask. */
 void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
 {
+    struct surface_state *surface = &game_active_session()->surface;
     const uint8_t *si = bitmap + 0x20;                                 /* 3173-3174 */
     uint16_t header_bytes = si[0];                                        /* 3175 */
     uint16_t header_rows  = si[1];
@@ -505,12 +510,12 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
     uint16_t dxr = header_rows;             /* clipped row count */
     int16_t yv = (int16_t)y;                  /* di, used as a plain value until the row lookup */
 
-    int16_t ax = (int16_t)(g96 - yv);            /* 3182-3183 */
+    int16_t ax = (int16_t)(surface->clip_bottom - yv);            /* 3182-3183 */
     if (ax < 0) return;                             /* 3184: js rt_1767 (bail, nothing drawn) */
     ax = (int16_t)(ax + 1);                           /* 3185 */
     if ((uint16_t)dxr > (uint16_t)ax) dxr = (uint16_t)ax;  /* 3186-3188: jbe skip / clamp */
 
-    ax = (int16_t)(g94 - yv);                            /* 3190-3191 */
+    ax = (int16_t)(surface->clip_top - yv);                            /* 3190-3191 */
     if (ax > 0) {                                           /* 3192: jle skip this block */
         dxr = (uint16_t)(dxr - (uint16_t)ax);                  /* 3193 */
         if ((int16_t)dxr <= 0) return;                            /* 3194: jbe rt_1767 (bail) */
@@ -522,14 +527,14 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
 
     if (flip == 0) {                                                        /* 3200-3202 */
         uint16_t bxcol = (uint16_t)((int16_t)x >> 1);                          /* 3204: sar bx,1 (signed) */
-        ax = (int16_t)(g9a - (int16_t)bxcol);                                    /* 3207-3208 */
+        ax = (int16_t)(surface->clip_right_pair - (int16_t)bxcol);                                    /* 3207-3208 */
         if (ax < 0) return;                                                        /* 3209 */
         ax = (int16_t)(ax + 1);                                                      /* 3210 */
         if ((uint16_t)cx > (uint16_t)ax) {                                             /* 3211-3212 */
             bp_extra = (int16_t)(cx - (uint16_t)ax);                                      /* 3213 */
             cx = (uint16_t)ax;                                                              /* 3214 */
         }
-        ax = (int16_t)(g98 - (int16_t)bxcol);                                                 /* 3217-3218 */
+        ax = (int16_t)(surface->clip_left_pair - (int16_t)bxcol);                                                 /* 3217-3218 */
         if (ax > 0) {                                                                           /* 3219: jle skip */
             cx = (uint16_t)((int16_t)cx - ax);                                                     /* 3220 */
             if ((int16_t)cx > 0) {                                                                    /* 3221: ja */
@@ -540,10 +545,10 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
                 return;                                                                                          /* cx<=0: rt_1767 bail */
             }
         }
-        if (gbc == 1 && (uint16_t)yv < 0xC8u) {                                                                    /* 3237-3240 */
+        if (surface->queue_dirty == 1 && (uint16_t)yv < 0xC8u) {                                                                    /* 3237-3240 */
             gfx_dirty_queue_append((uint16_t)yv, bxcol, dxr, cx);                                                     /* 3241-3249 */
         }
-        uint8_t *di = g3924[(uint16_t)yv] + bxcol;                                                                       /* 3250-3255 */
+        uint8_t *di = surface->rows[(uint16_t)yv] + bxcol;                                                                       /* 3250-3255 */
         for (uint16_t row = 0; row < dxr; row++) {                                                                          /* 3258-3274 */
             uint8_t *rdi = di;
             for (uint16_t k = 0; k < cx; k++) {
@@ -559,14 +564,14 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
         /* 3285-3289: bx = ((x + 2*bytesPerRow) >> 1) - 1, the rightmost dest
          * byte column of the (unclipped) mirrored rect. */
         uint16_t rightcol = (uint16_t)((uint16_t)(((uint16_t)x + 2u * header_bytes) >> 1) - 1u);
-        ax = (int16_t)((int16_t)rightcol - g98);                                       /* 3290 */
+        ax = (int16_t)((int16_t)rightcol - surface->clip_left_pair);                                       /* 3290 */
         if (ax < 0) return;                                                              /* 3291 */
         ax = (int16_t)(ax + 1);                                                            /* 3292 */
         if ((uint16_t)cx > (uint16_t)ax) {                                                   /* 3293-3294 */
             bp_extra = (int16_t)(cx - (uint16_t)ax);                                            /* 3295 */
             cx = (uint16_t)ax;                                                                    /* 3296 */
         }
-        ax = (int16_t)((int16_t)rightcol - g9a);                                                    /* 3299-3300 */
+        ax = (int16_t)((int16_t)rightcol - surface->clip_right_pair);                                                    /* 3299-3300 */
         if (ax > 0) {                                                                                  /* 3301: jbe skip */
             cx = (uint16_t)((int16_t)cx - ax);                                                            /* 3302 */
             if ((int16_t)cx > 0) {                                                                           /* 3303: ja */
@@ -577,11 +582,11 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
                 return;                                                                                                /* rt_17f0 bail */
             }
         }
-        if (gbc == 1 && (uint16_t)yv < 0xC8u) {                                                                          /* 3319-3322 */
+        if (surface->queue_dirty == 1 && (uint16_t)yv < 0xC8u) {                                                                          /* 3319-3322 */
             uint8_t leftcol = (uint8_t)((uint8_t)rightcol - (uint8_t)cx + 1u);                                              /* 3323-3327 */
             gfx_dirty_queue_append((uint16_t)yv, leftcol, dxr, cx);                                                            /* 3328-3333 */
         }
-        uint8_t *di = g3924[(uint16_t)yv] + rightcol;                                                                            /* 3337-3341 */
+        uint8_t *di = surface->rows[(uint16_t)yv] + rightcol;                                                                            /* 3337-3341 */
         for (uint16_t row = 0; row < dxr; row++) {                                                                                  /* 3344-3365 */
             uint8_t *rdi = di;
             for (uint16_t k = 0; k < cx; k++) {
@@ -625,7 +630,7 @@ void planar_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
  * above -- do not "fix" this without new oracle data for those widths. */
 void planar_blit_image(dos_int x, dos_int y, const uint8_t *image)
 {
-    uint8_t color = (uint8_t)result;                          /* 3383 */
+    uint8_t color = (uint8_t)game_active_session()->surface.ink;                          /* 3383 */
     uint8_t dh = (uint8_t)(color & 0xF0u);                       /* 3384-3385 */
     uint8_t dl = (uint8_t)(color & 0x0Fu);
     const uint8_t *si = image;
@@ -638,7 +643,7 @@ void planar_blit_image(dos_int x, dos_int y, const uint8_t *image)
      * g3924 instead of reproducing the ASM's (0xA0-bytes) remainder
      * against a `di` that (unlike here) it kept walking forward. */
     for (uint16_t row = 0; row < rows; row++) {                               /* 3405 dec di folded into gfx_paint_bits' even-start formula */
-        uint8_t *row_base = g3924[(uint16_t)(y + (dos_int)row)] + xcol;
+        uint8_t *row_base = game_active_session()->surface.rows[(uint16_t)(y + (dos_int)row)] + xcol;
         si += gfx_paint_bits(row_base, si, pixel_count, 0 /* even start */, dh, dl);
     }
 }
@@ -646,11 +651,11 @@ void planar_blit_image(dos_int x, dos_int y, const uint8_t *image)
 /* ---- F_03D2 / set_pixel: asm/RUNTIME_BLOCK.ASM 3480-3512 (runtime_f03d2). */
 void planar_set_pixel(dos_int x, dos_int y)
 {
-    uint8_t *di = g3924[(uint16_t)y];                     /* 3485-3488 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y];                     /* 3485-3488 */
     uint16_t bx = (uint16_t)x;
     int odd = bx & 1u;                                        /* 3490: shr bx,1 -> CF */
     bx = (uint16_t)(bx >> 1);
-    uint8_t color = (uint8_t)result;
+    uint8_t color = (uint8_t)game_active_session()->surface.ink;
     if (!odd) {                                                  /* fallthrough (even x): high nibble */
         uint8_t keep = (uint8_t)(di[bx] & 0x0Fu);                    /* 3493-3494 */
         uint8_t paint = (uint8_t)(color << 4);                          /* 3495-3499 */
@@ -665,7 +670,7 @@ void planar_set_pixel(dos_int x, dos_int y)
 /* ---- F_03D5 / get_pixel: asm/RUNTIME_BLOCK.ASM 3513-3540 (runtime_f03d5). */
 dos_int planar_get_pixel(dos_int x, dos_int y)
 {
-    const uint8_t *di = g3924[(uint16_t)y];               /* 3518-3521 */
+    const uint8_t *di = game_active_session()->surface.rows[(uint16_t)y];               /* 3518-3521 */
     uint16_t bx = (uint16_t)x;
     int odd = bx & 1u;                                        /* 3523: shr bx,1 -> CF */
     bx = (uint16_t)(bx >> 1);
@@ -685,6 +690,7 @@ dos_int planar_get_pixel(dos_int x, dos_int y)
  * v (see docs/portable/architecture.md "Video model"). */
 void planar_box(dos_int x, dos_int y, dos_int w, dos_int h)
 {
+    struct surface_state *surface = &game_active_session()->surface;
     uint16_t xv = (uint16_t)x;
     uint16_t wv = (uint16_t)w;
     uint16_t right = (uint16_t)(xv + wv - 1u);                       /* 1169-1172 */
@@ -693,8 +699,8 @@ void planar_box(dos_int x, dos_int y, dos_int w, dos_int h)
     /* 1177-1182: groups = ((x+w-1)>>2) - (x>>2) + 1 */
     uint16_t groups = (uint16_t)((uint16_t)(right >> 2) - (uint16_t)(xv >> 2) + 1u);
 
-    const uint8_t *src = g3924[(uint16_t)y] + xcol;                        /* 1157-1160, 1177 */
-    uint8_t *dst = gfx_vram + (size_t)(uint16_t)y * GFX_VRAM_W + xeven;       /* 1157-1168, 1173-1175 (y*320 via the y*64+y*256 shl trick) */
+    const uint8_t *src = surface->rows[(uint16_t)y] + xcol;                        /* 1157-1160, 1177 */
+    uint8_t *dst = surface->visible + (size_t)(uint16_t)y * GFX_VRAM_W + xeven;       /* 1157-1168, 1173-1175 (y*320 via the y*64+y*256 shl trick) */
     uint16_t rows = (uint16_t)h;                                                 /* 1192 */
 
     for (uint16_t row = 0; row < rows; row++) {
@@ -715,5 +721,5 @@ void planar_box(dos_int x, dos_int y, dos_int w, dos_int h)
         src += GFX_ROW_BYTES;                                                            /* 2240: add si,dx (dx=0xA0-2*groups) + the 2*groups the inner loop already advanced == 0xA0 */
         dst += GFX_VRAM_W;                                                                  /* 2241: add di,bp (bp=0x140-4*groups) + the 4*groups the inner loop already advanced == 0x140 */
     }
-    gfx_vram_generation++;
+    surface->generation++;
 }

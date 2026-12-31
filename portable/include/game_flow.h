@@ -3,9 +3,9 @@
  * Historically game_run() armed `game_abort_jmpbuf` with setjmp() and three
  * call sites unwound to it with longjmp(): the value selects which re-entry
  * path game_run() takes.  The port keeps the mechanism (a host jmp_buf on
- * the game thread) but names the codes and funnels every unwind through
- * game_abort(), so the protocol is explicit and can later be replaced by
- * structured returns without touching the call sites again.
+ * the game thread) but names the codes and funnels the original re-entry
+ * decisions through game_abort(). Hosted session cancellation is handled
+ * separately at the machine handoff, outside this re-entry protocol.
  */
 #ifndef PORTABLE_GAME_FLOW_H
 #define PORTABLE_GAME_FLOW_H

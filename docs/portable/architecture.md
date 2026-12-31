@@ -16,13 +16,14 @@ edited** by port work.  Everything portable lives under `portable/`,
 CMakeLists.txt              top level: options, SDL3 / Nuked-OPL3 dependencies
 portable/
   include/                  public headers, one per subsystem (see below)
-  compat/                   dos_types helpers, any temporary compatibility arena
-  resource/                 AE000/AE001 archive + DECODE.ASM semantic port
-  gfx/                      packed-4bpp software framebuffer + RUNTIME_BLOCK primitives
+  machine/                  standalone clock, input, filesystem and compatibility adapters
+  content/                  AE000/AE001 archive and DAT decoding
+  presentation/             indexed framebuffer and classic drawing primitives
   audio/                    SOUND.ASM state machine, OPL wrapper, speaker synth
   platform/sdl3/            main(), window/texture, event pump, audio device, clock
   generated/                game_data.[ch], game_state.[ch] from tools/portable/datagen.py
-  game/                     ported historical C translation units (normalized)
+  rules/                    instance-owned RNG and beam material primitives
+  game/                     ported rule sequencing and remaining original state
   tests/                    ctest unit tests + small deterministic fixtures
 third_party/nuked-opl3/     pinned Nuked-OPL3 (fetched by CMake, or vendored)
 tools/portable/             python generators / fixture builders / oracle harness
@@ -38,7 +39,7 @@ ported game logic (portable/game)
 resource.h  gfx.h  timer.h  input.h  sound.h  dosio.h   (portable/include)
    |
    v
-portable/resource  portable/gfx  portable/audio  portable/compat
+portable/content  portable/presentation  portable/audio  portable/machine
    |
    v
 portable/platform/sdl3  (the ONLY code that includes <SDL3/SDL.h>)
@@ -79,7 +80,7 @@ declarations of the same address with different types (e.g. `mode` /
 - Far pointers become plain pointers.  Row tables, blob pointers, etc. are
   ordinary `uint8_t *`.
 - The 37,250-byte BSS is **not** modelled as a byte array; if a temporary
-  arena is needed for bring-up it lives in `portable/compat/` behind one
+  arena is needed for bring-up it lives in `portable/machine/` behind one
   module with a tracked removal list.
 
 The supervisor owns the canonical ownership of every shared object.  Agents
@@ -87,9 +88,9 @@ must not create alternative definitions of state that already exists in
 `portable/generated` or `portable/include`.
 
 Ownership rule for hand-written subsystems: a subsystem module may *define*
-the DGROUP objects its public header declares (e.g. `portable/gfx` defines
+the DGROUP objects its public header declares (e.g. `portable/presentation` defines
 `g3924`, `result`, `gbc`, `rect_queue_write_ptr`, `g94..g9a`, `gc0de..gc0e8`;
-`portable/resource` defines `ui_gfx_blob/shadow_a/shadow_b`, `gc0cb`,
+`portable/content` defines `ui_gfx_blob/shadow_a/shadow_b`, `gc0cb`,
 `display_mode`).  Those names are listed in
 `tools/portable/state_ownership.json` and the generator skips them, so each
 object has exactly one definition.  Historical names are kept for every
@@ -126,7 +127,7 @@ stays as the validated secondary driver.  Facts from the historical tree:
 
 Secondary driver (selectors 1/3/4, packed 4 bpp, 160-byte rows, nibble
 semantics, mode-13h present transform through `g41e`): see
-`portable/gfx/gfx_planar.c`; both drivers sit behind the `gfx_*` API and
+`portable/presentation/gfx_planar.c`; both drivers sit behind the `gfx_*` API and
 are selected by `display_mode`.
 
 SDL3 sits below: VRAM (8 bpp) -> DAC palette -> RGBA texture -> window,
@@ -181,7 +182,7 @@ cluster wrote to it last.  Gains never touch the event timeline.
 
 The game draws one frame per `timer_deadline_arm(24)` ..
 `timer_deadline_wait()` window (~9.86 Hz) and knows nothing about host
-refresh rates.  `portable/gfx/gfx_tween.c` (`gfx_tween.h`) lets the SDL
+refresh rates.  `portable/presentation/gfx_tween.c` (`gfx_tween.h`) lets the SDL
 presenter show that window at the display's rate with the moving sprites
 interpolated, without touching game logic, its tick ratio or any pixel
 the game produces:
@@ -225,7 +226,7 @@ fallback.
 
 ## Host configuration
 
-`portable/compat/config.c` (`config.h`) is a flat dotted-key store that
+`portable/machine/config.c` (`config.h`) is a flat dotted-key store that
 round-trips `empires.json` (strict JSON subset: nested objects of numbers,
 booleans, strings; no arrays).  It holds host-side preferences only --
 volume, fullscreen, directories, later tweening and in-game options --

@@ -22,15 +22,6 @@
 #define UI_GFX_SHADOW_A_OFFSET 0x10u
 #define UI_GFX_SHADOW_B_OFFSET 0x7D40u
 
-extern uint8_t *ui_gfx_blob;      /* DS:C5CA */
-extern uint8_t *ui_gfx_shadow_a;  /* DS:C5C6 */
-extern uint8_t *ui_gfx_shadow_b;  /* DS:C5BE */
-
-/* Historical globals the loader writes (declared here until game_state.h
- * takes them over; the definitions live in portable/resource/archive.c). */
-extern dos_char gc0cb;            /* DS:C0CB -- last record's type byte */
-extern dos_char display_mode;     /* DS:BFCD -- 1..5; the port runs 4 */
-
 /* Point the loader at the directory holding AE000.DAT/AE001.DAT.  Files are
  * looked up by the historical names (drive prefix dropped); a case-insensitive
  * fallback is applied at open time. */
@@ -43,6 +34,7 @@ void resource_staging_shutdown(void);
 /* Open directory `dir` (0..2).  Returns 0 on success, -1 if the file cannot
  * be opened or its first dword does not equal the historical stamp. */
 int resource_archive_open(int dir);
+void resource_archives_close(void);
 
 /* src/RESOURCE.C resource_load_record: read record `packed`, apply the flag
  * dispatch (flags&2 -> lz, flags&1 -> rle, both -> lz then rle) and the type

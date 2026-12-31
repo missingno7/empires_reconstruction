@@ -12,14 +12,14 @@
 #include "game.h"
 
 /* F_?  -- point the menu list source at p, or reset to the blank default. */
-void menu_list_source_set(dos_char *p)
+void menu_list_source_set(const struct menu_catalog *catalog)
 {
-    if (p) {
-        gc0fe = (uint8_t *)p;
+    static const struct menu_catalog empty = {0};
+    game_active_session()->menu.catalog = catalog ? catalog : &empty;
+    if (catalog) {
         menu_list_draw(-1);
         menu_list_enable();
     } else {
-        gc0fe = (uint8_t *)g0bb4;
         menu_list_disable();
     }
 }

@@ -7,8 +7,8 @@ DATA image: 14594 bytes (DS:0000..DS:3902), built from the `recipes/data/game-in
 ## Summary
 
 - DATA components: 108 carry recipe bytes, 9 owned by a ported C file (their static initializers, not this generator, supply the bytes), 17 toolchain/alignment bytes not modeled at all (Turbo C startup/runtime-library data the port does not use; no bytes read or emitted for these).
-- game_data.c: 228 objects emitted, 0 skipped (subsystem-owned BSS aliasing a DATA base -- should not normally happen, DATA is always generated), 9 components skipped (ported-C owned), 17 components skipped (toolchain-opaque, no bytes).
-- game_state.c: 157 objects emitted (155 typed, 2 untyped uint8_t fallback), 22 skipped (subsystem-owned).
+- game_data.c: 148 objects emitted, 0 skipped (subsystem-owned BSS aliasing a DATA base -- should not normally happen, DATA is always generated), 9 components skipped (ported-C owned), 17 components skipped (toolchain-opaque, no bytes).
+- game_state.c: 0 objects emitted (0 typed, 0 untyped uint8_t fallback), 179 skipped (subsystem-owned).
 - Symbol names merged from all six sources: 691, covering 465 distinct DGROUP offsets.
 - Offset-ambiguous names recorded during the merge (same name, two different offsets across sources -- the earlier-added source won): 0.
 - Alias type conflicts (same offset, incompatible declared types across its names): 15.
@@ -28,22 +28,22 @@ Several historical names resolve to the same DGROUP offset with types that aren'
 
 | offset | chosen name : type | other name : type (file:line) |
 |---|---|---|
-| 0x0dc8 | `g0dc8` : dos_uint * | `gdc8` : `char far *gdc4,far *gdc8,far *ui_gfx_shadow_a` (src/PUZZLE.C:43) |
+| 0x0dc8 | `g0dc8` : dos_uint | `gdc8` : `char far *gdc4,far *gdc8,far *ui_gfx_shadow_a` (src/PUZZLE.C:43) |
 | 0x1271 | `a1271` : uint8_t[48] | `g1271` : `struct score_pos g1271[]` (src/SCORE.C:19) |
-| 0x79bf | `cel` : uint8_t[3965] | `s79bf` : `char s8c12[], s79bf[], s7400[], s735e[]` (src/BOARD.C:418) |
-| 0x96ee | `g96ee` : dos_uchar[674] | `str96ee` : `char str96ee[]` (src/GAME.C:47) |
+| 0x79bf | `cel` : None | `s79bf` : `char s8c12[], s79bf[], s7400[], s735e[]` (src/BOARD.C:418) |
+| 0x96ee | `g96ee` : dos_uchar | `str96ee` : `char str96ee[]` (src/GAME.C:47) |
 | 0xbfcc | `gbfcc` : dos_char | `gbfcc` : `unsigned char gbfcc` (src/STARTUP.C:60) |
 | 0xbfcd | `display_mode` : dos_char | `mode` : `unsigned char mode` (src/VIDEO.C:10) |
-| 0xbfde | `gbfde` : dos_uint * | `t3` : `char far *t1, far *t2, far *t3, far *t4` (src/INTRO.C:39) |
-| 0xbfee | `buf` : dos_char *[22] | `buf` : `char buf[]` (src/INTRO.C:44) |
-| 0xc0fe | `gc0fe` : uint8_t * | `gc0fe` : `char far *gc0fe` (include/GC0FE.H:14) |
-| 0xc470 | `slot_table` : struct c470_record[10] | `c470` : `struct C470 c470[]` (src/GAME.C:53) |
-| 0xc470 | `slot_table` : struct c470_record[10] | `tbl` : `struct tbl_entry tbl[]` (include/TBL.H:18) |
+| 0xbfde | `gbfde` : dos_uint | `t3` : `char far *t1, far *t2, far *t3, far *t4` (src/INTRO.C:39) |
+| 0xbfee | `buf` : dos_char | `buf` : `char buf[]` (src/INTRO.C:44) |
+| 0xc0fe | `gc0fe` : None | `gc0fe` : `char far *gc0fe` (include/GC0FE.H:14) |
+| 0xc470 | `slot_table` : struct c470_record | `c470` : `struct C470 c470[]` (src/GAME.C:53) |
+| 0xc470 | `slot_table` : struct c470_record | `tbl` : `struct tbl_entry tbl[]` (include/TBL.H:18) |
 | 0xc5ca | `ui_gfx_blob` : dos_char | `ui_gfx_blob` : `unsigned ui_gfx_blob` (src/DIALOG.C:33) |
-| 0xc5ea | `gc5ea` : dos_uchar[96] | `tab_oct` : `char tab_oct[]` (src/OPLREG.C:36) |
-| 0xc64a | `gc64a` : dos_uchar[96] | `tab_ix` : `char tab_ix[]` (src/OPLREG.C:34) |
-| 0xca50 | `voice_level_table` : dos_char[18] | `voice_level_table` : `unsigned char voice_level_table[]` (src/OPLVOICE.C:16) |
-| 0xca6d | `gca6d` : dos_uint[11] | `tab_bias` : `int  tab_bias[]` (src/OPLREG.C:31) |
+| 0xc5ea | `gc5ea` : dos_uchar | `tab_oct` : `char tab_oct[]` (src/OPLREG.C:36) |
+| 0xc64a | `gc64a` : dos_uchar | `tab_ix` : `char tab_ix[]` (src/OPLREG.C:34) |
+| 0xca50 | `voice_level_table` : dos_char | `voice_level_table` : `unsigned char voice_level_table[]` (src/OPLVOICE.C:16) |
+| 0xca6d | `gca6d` : dos_uint | `tab_bias` : `int  tab_bias[]` (src/OPLREG.C:31) |
 
 ## Segment-half aliases (rule A)
 
@@ -72,53 +72,6 @@ A name landing inside a fully-dimensioned declared array/struct type: the declar
 | `g13b8` | 0x13b8 | `dialog_slot_delete_confirm` (`struct dialog`) | `(dialog_slot_delete_confirm.text)` |
 | `DATA_011F01_PAD` | 0x22d1 | `g22b2` (`dos_int`) | `(*((dos_char *)(g22b2) + 31))` |
 | `g235d` | 0x235d | `g2356` (`struct dialog`) | `(g2356.text)` |
-| `b4374` | 0x4374 | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 0))` |
-| `g4374` | 0x4374 | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 0))` |
-| `b4375` | 0x4375 | `board_state_block` (`dos_uchar`) | `(*(dos_uchar *)(board_state_block + 1))` |
-| `b4376` | 0x4376 | `board_state_block` (`dos_uchar`) | `(*(dos_uchar *)(board_state_block + 2))` |
-| `b4377` | 0x4377 | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 3))` |
-| `b437a` | 0x437a | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 6))` |
-| `b4380` | 0x4380 | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 12))` |
-| `b4386` | 0x4386 | `board_state_block` (`dos_uchar`) | `((dos_uchar *)(board_state_block + 18))` |
-| `b438c` | 0x438c | `board_state_block` (`dos_char`) | `((dos_char *)(board_state_block + 24))` |
-| `b4396` | 0x4396 | `board_state_block` (`dos_char`) | `((dos_char *)(board_state_block + 34))` |
-| `b43a0` | 0x43a0 | `board_state_block` (`dos_char`) | `((dos_char *)(board_state_block + 44))` |
-| `b43aa` | 0x43aa | `board_state_block` (`dos_char`) | `((dos_char *)(board_state_block + 54))` |
-| `g43b4` | 0x43b4 | `board_state_block` (`struct record3e8`) | `((struct record3e8 *)(board_state_block + 64))` |
-| `g7352` | 0x7352 | `a72b2` (`dos_char`) | `(a72b2[40])` |
-| `g7356` | 0x7356 | `a72b2` (`dos_char`) | `(a72b2[41])` |
-| `g735a` | 0x735a | `a72b2` (`dos_char`) | `(a72b2[42])` |
-| `g8bec` | 0x8bec | `xa` (`dos_int`) | `(xa[1])` |
-| `g8bee` | 0x8bee | `xa` (`dos_int`) | `(xa[2])` |
-| `g8bf6` | 0x8bf6 | `ya` (`dos_int`) | `(ya[1])` |
-| `g8bf8` | 0x8bf8 | `ya` (`dos_int`) | `(ya[2])` |
-| `actor_record_table` | 0xb3ae | `level_state_block` (`dos_uchar`) | `((dos_uchar *)(level_state_block + 0))` |
-| `gb3ae` | 0xb3ae | `level_state_block` (`dos_uchar`) | `((dos_uchar *)(level_state_block + 0))` |
-| `g0b3ae` | 0xb3ae | `level_state_block` (`dos_uchar`) | `((dos_uchar *)(level_state_block + 0))` |
-| `actor_state_table` | 0xb3af | `level_state_block` (`struct gb3af_entry`) | `((struct gb3af_entry *)(level_state_block + 1))` |
-| `gb3af` | 0xb3af | `level_state_block` (`struct gb3af_entry`) | `((struct gb3af_entry *)(level_state_block + 1))` |
-| `gb52f` | 0xb52f | `level_state_block` (`dos_int`) | `((dos_int *)(level_state_block + 385))` |
-| `gb6cf` | 0xb6cf | `level_state_block` (`dos_uchar`) | `(*(dos_uchar *)(level_state_block + 801))` |
-| `t4` | 0xbff2 | `buf` (`dos_char`) | `(buf[1])` |
-| `puzzle_held_piece` | 0xc132 | `gc132_tile` (`struct gc316_tile`) | `(gc132_tile.kind)` |
-| `gc133` | 0xc132 | `gc132_tile` (`struct gc316_tile`) | `(gc132_tile.rot)` |
-| `gc132` | 0xc132 | `gc132_tile` (`struct gc316_tile`) | `(gc132_tile.kind)` |
-| `gc563` | 0xc563 | `slot_table` (`struct c470_record`) | `(slot_table[9].text[0])` |
-
-## Short aliases (no macro; use the primary name)
-
-A `#define` alias is an OBJECT-LIKE macro: it rewrites every occurrence of its name, not just uses meant as this alias, in any ported .c file that includes the header -- dangerous for a short, unqualified name (`f1`, `f2`, `t3`, `t4`, `err`, `cur`, `tbl`, `off`, ...) that easily collides with a struct field or a local variable spelled the same way elsewhere. Names under 4 characters, and any name (of any length) that equals a real struct field in `portable/include/game_structs.h`/`game_funcs.h`, get no macro at all -- use the primary name/expression directly instead.
-
-| alias | primary name / expression | reason |
-|---|---|---|
-| `cur` | `slot_used_count` | short (<4 chars) |
-| `err` | `slot_select_error` | short (<4 chars) |
-| `f1` | `sound_enabled` | short (<4 chars) |
-| `f2` | `music_enabled` | short (<4 chars) |
-| `off` | `gca62` | short (<4 chars) |
-| `t3` | `gbfde` | short (<4 chars) |
-| `t4` | `(buf[1])` | short (<4 chars) |
-| `tbl` | `slot_table` | short (<4 chars) |
 
 ## Struct arrays rounded up (rule E)
 
@@ -156,40 +109,40 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | primary name | section | DS offset | size | C type | definition | aliases |
 |---|---|---|---|---|---|---|
 | `DATA_00FCC2` | data | 0x0092 | 2 | uint8_t[2] | generated |  |
-| `g94` | data | 0x0094 | 2 | dos_int | generated |  |
-| `g96` | data | 0x0096 | 2 | dos_int | generated |  |
-| `g98` | data | 0x0098 | 2 | dos_int | generated |  |
-| `g9a` | data | 0x009a | 2 | dos_int | generated |  |
+| `g94` | data | 0x0094 | 2 | dos_int | run-owned |  |
+| `g96` | data | 0x0096 | 2 | dos_int | run-owned |  |
+| `g98` | data | 0x0098 | 2 | dos_int | run-owned |  |
+| `g9a` | data | 0x009a | 2 | dos_int | run-owned |  |
 | `g9c` | data | 0x009c | 32 | dos_char[32] | generated |  |
-| `gbc` | data | 0x00bc | 2 | dos_int | generated | `g00bc`, `g0bc` |
-| `gbe` | data | 0x00be | 32 | dos_int[16] | generated | `g00be` |
+| `gbc` | data | 0x00bc | 2 | dos_int | run-owned | `g00bc`, `g0bc` |
+| `gbe` | data | 0x00be | 32 | dos_int | run-owned | `g00be` |
 | `gde` | data | 0x00de | 32 | dos_char[32] | generated |  |
 | `gfe` | data | 0x00fe | 32 | dos_int[16] | generated |  |
 | `g11e` | data | 0x011e | 768 | dos_uchar[768] | generated | `PALETTE_DAC6_011E` |
 | `g41e` | data | 0x041e | 768 | dos_uchar[768] | generated | `PALETTE_DAC6_041E` |
-| `g71e` | data | 0x071e | 2 | dos_int | generated | `DATA_01034E_ALIGNMENT` |
-| `g720` | data | 0x0720 | 2 | dos_int | generated |  |
-| `g722` | data | 0x0722 | 2 | dos_int | generated |  |
+| `g71e` | data | 0x071e | 2 | dos_int | run-owned | `DATA_01034E_ALIGNMENT` |
+| `g720` | data | 0x0720 | 2 | dos_int | run-owned |  |
+| `g722` | data | 0x0722 | 2 | dos_int | run-owned |  |
 | `g724` | data | 0x0724 | 8 | dos_int[4] | generated | `DATA_010354_CONTROL_TABLE` |
-| `hud_scroll_cooldown_ticks` | data | 0x072c | 2 | dos_int | generated | `g072c`, `g72c` |
-| `g72e` | data | 0x072e | 2 | dos_int | generated | `g072e` |
-| `g730` | data | 0x0730 | 2 | dos_int | generated |  |
-| `g732` | data | 0x0732 | 2 | dos_int | generated |  |
-| `g734` | data | 0x0734 | 2 | dos_int | generated |  |
-| `cursor_x` | data | 0x0736 | 2 | dos_int | generated | `g0736`, `g736` |
-| `cursor_y` | data | 0x0738 | 2 | dos_int | generated | `g0738`, `g738` |
-| `cursor_facing_left` | data | 0x073a | 2 | dos_int | generated | `g073a`, `g73a` |
-| `g73c` | data | 0x073c | 2 | dos_int | generated |  |
-| `g73e` | data | 0x073e | 2 | dos_int | generated |  |
+| `hud_scroll_cooldown_ticks` | data | 0x072c | 2 | dos_int | run-owned | `g072c`, `g72c` |
+| `g72e` | data | 0x072e | 2 | dos_int | run-owned | `g072e` |
+| `g730` | data | 0x0730 | 2 | dos_int | run-owned |  |
+| `g732` | data | 0x0732 | 2 | dos_int | run-owned |  |
+| `g734` | data | 0x0734 | 2 | dos_int | run-owned |  |
+| `cursor_x` | data | 0x0736 | 2 | dos_int | run-owned | `g0736`, `g736` |
+| `cursor_y` | data | 0x0738 | 2 | dos_int | run-owned | `g0738`, `g738` |
+| `cursor_facing_left` | data | 0x073a | 2 | dos_int | run-owned | `g073a`, `g73a` |
+| `g73c` | data | 0x073c | 2 | dos_int | run-owned |  |
+| `g73e` | data | 0x073e | 2 | dos_int | run-owned |  |
 | `b740` | data | 0x0740 | 278 | dos_uchar[278] | generated | `g740` |
-| `b856` | data | 0x0856 | 1 | dos_char | generated | `DATA_010486_PAD` |
-| `g857` | data | 0x0857 | 2 | dos_int | generated |  |
+| `b856` | data | 0x0856 | 1 | dos_char | run-owned | `DATA_010486_PAD` |
+| `g857` | data | 0x0857 | 2 | dos_int | run-owned |  |
 | `s859` | data | 0x0859 | 79 | dos_char[79] | generated | `DATA_010489_GFX_ERROR` |
 | `s8a8` | data | 0x08a8 | 84 | dos_char[84] | generated | `DATA_0104D8_MEMORY_ERROR` |
-| `g8fc` | data | 0x08fc | 2 | dos_int | generated |  |
-| `raycast_trail_active` | data | 0x08fe | 2 | dos_int | generated | `g8fe` |
+| `g8fc` | data | 0x08fc | 2 | dos_int | run-owned |  |
+| `raycast_trail_active` | data | 0x08fe | 2 | dos_int | run-owned | `g8fe` |
 | `wig` | data | 0x0900 | 288 | dos_int[12][12] | generated |  |
-| `g0a20` | data | 0x0a20 | 2 | uint8_t[2] | generated | `ga20` |
+| `g0a20` | data | 0x0a20 | 2 |  | run-owned | `ga20` |
 | `ga22` | data | 0x0a22 | 48 | dos_char[3][16] | generated | `DATA_010652_AE000_PATH`, `ba22` |
 | `ga52` | data | 0x0a52 | 12 | dos_long[3] | generated | `DATA_01067F_TABLE` |
 | `ga5e` | data | 0x0a5e | 210 | struct ga5e_entry[6] | generated | `DATA_01068E_PROGRAM_DISK` |
@@ -197,17 +150,17 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `gb3e` | data | 0x0b3e | 2 | dos_int | generated | `DATA_01076E_ZERO_SUFFIX` |
 | `gb40` | data | 0x0b40 | 2 | dos_int | generated |  |
 | `gb42` | data | 0x0b42 | 38 | dos_char[38] | generated | `DATA_010772_RESOURCE_ERROR` |
-| `key_up_held` | data | 0x0b68 | 2 | dos_int | generated | `DATA_010798_PAD`, `gb68` |
-| `gb6a` | data | 0x0b6a | 2 | dos_int | generated |  |
-| `key_up_left_held` | data | 0x0b6c | 2 | dos_int | generated | `gb6c` |
-| `key_up_right_held` | data | 0x0b6e | 2 | dos_int | generated | `gb6e` |
-| `key_up_released` | data | 0x0b70 | 2 | dos_int | generated | `gb70` |
-| `keyboard_state` | data | 0x0b72 | 4 | dos_int[2] | generated | `gb72` |
-| `timer_ticks` | data | 0x0b76 | 4 | dos_ulong | generated | `gb76` |
+| `key_up_held` | data | 0x0b68 | 2 | dos_int | run-owned | `DATA_010798_PAD`, `gb68` |
+| `gb6a` | data | 0x0b6a | 2 | dos_int | run-owned |  |
+| `key_up_left_held` | data | 0x0b6c | 2 | dos_int | run-owned | `gb6c` |
+| `key_up_right_held` | data | 0x0b6e | 2 | dos_int | run-owned | `gb6e` |
+| `key_up_released` | data | 0x0b70 | 2 | dos_int | run-owned | `gb70` |
+| `keyboard_state` | data | 0x0b72 | 4 | dos_int | run-owned | `gb72` |
+| `timer_ticks` | data | 0x0b76 | 4 | dos_ulong | run-owned | `gb76` |
 | `int8_saved_vector` | data | 0x0b7a | 4 | void * | generated | `g0b7a` |
-| `g0b7e` | data | 0x0b7e | 2 | dos_int | generated | `gb7e` |
+| `g0b7e` | data | 0x0b7e | 2 | dos_int | run-owned | `gb7e` |
 | `gb80` | data | 0x0b80 | 6 |  | ported-C:F_75F3 |  |
-| `menu_list_enabled` | data | 0x0bb2 | 2 | dos_int | generated | `DATA_0107E2_PAD`, `gbb2` |
+| `menu_list_enabled` | data | 0x0bb2 | 2 | dos_int | run-owned | `DATA_0107E2_PAD`, `gbb2` |
 | `g0bb4` | data | 0x0bb4 | 100 | dos_char[100] | generated |  |
 | `menu_f2_handlers` | data | 0x0c18 | 8 | void (*)(void)[4] | generated |  |
 | `DATA_010848_FILE_F2_TEXT` | data | 0x0c20 | 10 | uint8_t[10] | generated |  |
@@ -232,15 +185,15 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `DATA_0109EC_YES` | data | 0x0dbc | 4 | uint8_t[4] | generated |  |
 | `DATA_0109F0_NO` | data | 0x0dc0 | 3 | uint8_t[3] | generated |  |
 | `DATA_0109F3_PAD` | data | 0x0dc3 | 1 | uint8_t[1] | generated |  |
-| `gdc4` | data | 0x0dc4 | 4 | dos_char * | generated |  |
-| `g0dc8` | data | 0x0dc8 | 4 | dos_uint * :warning: conflict | generated | `gdc8` |
-| `g0dcc` | data | 0x0dcc | 960 | struct g0dcc_entry[40] | generated | `DATA_0DCC` |
+| `gdc4` | data | 0x0dc4 | 4 | dos_char | run-owned |  |
+| `g0dc8` | data | 0x0dc8 | 4 | dos_uint :warning: conflict | run-owned | `gdc8` |
+| `g0dcc` | data | 0x0dcc | 960 | struct g0dcc_entry | run-owned | `DATA_0DCC` |
 | `text118c` | data | 0x118c | 209 |  | ported-C:F_9D8E |  |
 | `a1271` | data | 0x1271 | 48 | uint8_t[48] :warning: conflict | generated | `DATA_1271`, `g1271` |
-| `g12a1` | data | 0x12a1 | 12 | void (*)(void)[6] | generated | `DATA_10ED1` |
+| `g12a1` | data | 0x12a1 | 12 | void (*)(void) | run-owned | `DATA_10ED1` |
 | `PAD_10EDD` | data | 0x12ad | 3 | uint8_t[3] | generated |  |
 | `DATA_10EE0` | data | 0x12b0 | 32 | uint8_t[32] | generated |  |
-| `g12d0` | data | 0x12d0 | 9 | dos_char[9] | generated | `TEXT_12D0` |
+| `g12d0` | data | 0x12d0 | 9 | dos_char | run-owned | `TEXT_12D0` |
 | `g12d9` | data | 0x12d9 | 12 | dos_char[12] | generated | `TEXT_12D9` |
 | `g12e5` | data | 0x12e5 | 113 | dos_char[113] | generated | `DATA_010F15_DIALOG_REMOVE_INTRO` |
 | `g1356` | data | 0x1356 | 31 | dos_char[31] | generated | `DATA_010F86_DIALOG_REMOVE_SUFFIX` |
@@ -250,8 +203,8 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `dialog_slot_delete_confirm` | data | 0x13b1 | 20 | struct dialog | generated | `g13b1` |
 | `menu_empty_record` | data | 0x13c5 | 20 | struct dialog | generated |  |
 | `dialog_quit_confirm` | data | 0x13d9 | 20 | struct dialog | generated | `g13d9` |
-| `current_slot` | data | 0x13ed | 2 | dos_int | generated | `DATA_01101D_TRAILER`, `g13ed`, `n_sel` |
-| `g13ef` | data | 0x13ef | 2 | dos_int[1] | generated |  |
+| `current_slot` | data | 0x13ed | 2 | dos_int | run-owned | `DATA_01101D_TRAILER`, `g13ed`, `n_sel` |
+| `g13ef` | data | 0x13ef | 2 | dos_int | run-owned |  |
 | `DATA_0101021_PLAYER_NAME_TITLE` | data | 0x13f1 | 22 | uint8_t[22] | generated |  |
 | `DATA_011037_PLAYER_NAME_INSTRUCTION` | data | 0x1407 | 51 | uint8_t[51] | generated |  |
 | `DATA_010106A_PLAYER_LIST_FULL` | data | 0x143a | 72 | uint8_t[72] | generated |  |
@@ -268,36 +221,36 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `DATA_0112D6_LEVEL_COMPLETE` | data | 0x16a6 | 151 | uint8_t[151] | generated |  |
 | `DATA_01136D_ARTIFACTS_REMAIN` | data | 0x173d | 30 | uint8_t[30] | generated |  |
 | `DATA_01138B_ZERO_PREFIX` | data | 0x175b | 3 | uint8_t[3] | generated |  |
-| `snd_base` | data | 0x175e | 2 | dos_uint | generated | `g175e` |
-| `snd_seg` | data | 0x1760 | 2 | dos_uint | generated | `g1760` |
-| `snd_base2` | data | 0x1762 | 2 | dos_uint | generated | `g1762` |
-| `snd_seg2` | data | 0x1764 | 2 | dos_uint | generated | `g1764` |
-| `sound_enabled` | data | 0x176e | 2 | dos_int | generated | `f1`, `g176e` |
-| `snd_on` | data | 0x1770 | 2 | dos_int | generated | `g1770` |
-| `music_enabled` | data | 0x1772 | 2 | dos_int | generated | `f2`, `g1772` |
-| `mus_flag` | data | 0x1774 | 2 | dos_int | generated | `g1774` |
-| `snd_flag2` | data | 0x1776 | 2 | dos_int | generated | `g1776` |
-| `snd_backend_mode` | data | 0x1778 | 2 | dos_int | generated | `g1778` |
-| `snd_nvoices` | data | 0x177a | 2 | dos_int | generated | `g177a` |
-| `v_b` | data | 0x177c | 8 | dos_int[4] | generated |  |
-| `snd_mode` | data | 0x1784 | 2 | dos_int | generated | `g1784` |
-| `snd_hi` | data | 0x1786 | 2 | dos_int | generated | `g1786` |
-| `g1788` | data | 0x1788 | 2 | dos_int | generated |  |
-| `g178a` | data | 0x178a | 2 | dos_int | generated |  |
-| `voice_stream_cursor_table` | data | 0x178c | 8 | dos_int[4] | generated | `g178c` |
-| `voice_stream_base_table` | data | 0x1794 | 8 | dos_int[4] | generated |  |
-| `v_ctr` | data | 0x179c | 8 | dos_int[4] | generated | `g179c` |
-| `g17a4` | data | 0x17a4 | 8 | dos_int[4] | generated |  |
-| `v_a` | data | 0x17ac | 8 | dos_int[4] | generated | `g17ac` |
-| `v_hold` | data | 0x17b4 | 8 | dos_int[4] | generated | `g17b4` |
-| `v_len` | data | 0x17bc | 8 | dos_int[4] | generated | `g17bc` |
-| `sound_region_17C4` | data | 0x17c4 | 40 | uint8_t[40] | generated |  |
-| `voice_rest_table` | data | 0x17ec | 8 | dos_int[4] | generated | `g17ec` |
-| `g17f4` | data | 0x17f4 | 8 | uint8_t[8] | generated |  |
+| `snd_base` | data | 0x175e | 2 | dos_uint | run-owned | `g175e` |
+| `snd_seg` | data | 0x1760 | 2 | dos_uint | run-owned | `g1760` |
+| `snd_base2` | data | 0x1762 | 2 | dos_uint | run-owned | `g1762` |
+| `snd_seg2` | data | 0x1764 | 2 | dos_uint | run-owned | `g1764` |
+| `sound_enabled` | data | 0x176e | 2 | dos_int | run-owned | `f1`, `g176e` |
+| `snd_on` | data | 0x1770 | 2 | dos_int | run-owned | `g1770` |
+| `music_enabled` | data | 0x1772 | 2 | dos_int | run-owned | `f2`, `g1772` |
+| `mus_flag` | data | 0x1774 | 2 | dos_int | run-owned | `g1774` |
+| `snd_flag2` | data | 0x1776 | 2 | dos_int | run-owned | `g1776` |
+| `snd_backend_mode` | data | 0x1778 | 2 | dos_int | run-owned | `g1778` |
+| `snd_nvoices` | data | 0x177a | 2 | dos_int | run-owned | `g177a` |
+| `v_b` | data | 0x177c | 8 | dos_int | run-owned |  |
+| `snd_mode` | data | 0x1784 | 2 | dos_int | run-owned | `g1784` |
+| `snd_hi` | data | 0x1786 | 2 | dos_int | run-owned | `g1786` |
+| `g1788` | data | 0x1788 | 2 | dos_int | run-owned |  |
+| `g178a` | data | 0x178a | 2 | dos_int | run-owned |  |
+| `voice_stream_cursor_table` | data | 0x178c | 8 | dos_int | run-owned | `g178c` |
+| `voice_stream_base_table` | data | 0x1794 | 8 | dos_int | run-owned |  |
+| `v_ctr` | data | 0x179c | 8 | dos_int | run-owned | `g179c` |
+| `g17a4` | data | 0x17a4 | 8 | dos_int | run-owned |  |
+| `v_a` | data | 0x17ac | 8 | dos_int | run-owned | `g17ac` |
+| `v_hold` | data | 0x17b4 | 8 | dos_int | run-owned | `g17b4` |
+| `v_len` | data | 0x17bc | 8 | dos_int | run-owned | `g17bc` |
+| `sound_region_17C4` | data | 0x17c4 | 40 |  | run-owned |  |
+| `voice_rest_table` | data | 0x17ec | 8 | dos_int | run-owned | `g17ec` |
+| `g17f4` | data | 0x17f4 | 8 |  | run-owned |  |
 | `notetab` | data | 0x17fc | 24 | dos_uint[12] | generated | `note_divisors` |
 | `note_divisors_octave` | data | 0x1814 | 24 | uint8_t[24] | generated |  |
 | `sound_dispatch_182C` | data | 0x182c | 4 | void *[2] | generated |  |
-| `opl_port` | data | 0x1830 | 2 | dos_uint | generated | `g1830` |
+| `opl_port` | data | 0x1830 | 2 | dos_uint | run-owned | `g1830` |
 | `sound_dispatch_1832` | data | 0x1832 | 72 | void *[36] | generated |  |
 | `sound_region_187A` | data | 0x187a | 13 | uint8_t[13] | generated |  |
 | `lookup_0119` | data | 0x1887 | 3 | uint8_t[3] | generated |  |
@@ -335,15 +288,15 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `lookup_06b0` | data | 0x1e1e | 49 | uint8_t[49] | generated |  |
 | `lookup_06e1` | data | 0x1e4f | 48 | uint8_t[48] | generated |  |
 | `lookup_0711` | data | 0x1e7f | 5 | uint8_t[5] | generated |  |
-| `g1e84` | data | 0x1e84 | 2 | dos_int | generated |  |
-| `g1e86` | data | 0x1e86 | 2 | dos_int | generated |  |
-| `mus_ptr` | data | 0x1e88 | 2 | dos_int | generated | `g1e88` |
-| `mus_arg` | data | 0x1e8a | 2 | dos_int | generated | `g1e8a` |
-| `g1e8c` | data | 0x1e8c | 2 | uint8_t[2] | generated |  |
-| `snd_len` | data | 0x1e8e | 2 | dos_int | generated | `g1e8e` |
-| `snd_delay` | data | 0x1e90 | 2 | dos_int | generated | `g1e90` |
-| `stream_note_delay` | data | 0x1e92 | 2 | dos_int | generated | `g1e92` |
-| `snd_one` | data | 0x1e94 | 2 | dos_int | generated | `g1e94` |
+| `g1e84` | data | 0x1e84 | 2 | dos_int | run-owned |  |
+| `g1e86` | data | 0x1e86 | 2 | dos_int | run-owned |  |
+| `mus_ptr` | data | 0x1e88 | 2 | dos_int | run-owned | `g1e88` |
+| `mus_arg` | data | 0x1e8a | 2 | dos_int | run-owned | `g1e8a` |
+| `g1e8c` | data | 0x1e8c | 2 |  | run-owned |  |
+| `snd_len` | data | 0x1e8e | 2 | dos_int | run-owned | `g1e8e` |
+| `snd_delay` | data | 0x1e90 | 2 | dos_int | run-owned | `g1e90` |
+| `stream_note_delay` | data | 0x1e92 | 2 | dos_int | run-owned | `g1e92` |
+| `snd_one` | data | 0x1e94 | 2 | dos_int | run-owned | `g1e94` |
 | `DATA_011AC6_NEW_USER_PROMPT` | data | 0x1e96 | 124 | uint8_t[124] | generated |  |
 | `DATA_011B42_PLAYER_HEADER` | data | 0x1f12 | 45 | uint8_t[45] | generated |  |
 | `DATA_011B6F_PLAYER_CAVERNS` | data | 0x1f3f | 43 | uint8_t[43] | generated |  |
@@ -373,7 +326,7 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `g22d2` | data | 0x22d2 | 14 | dos_char[14] | generated | `TEXT_22D2` |
 | `g22e0` | data | 0x22e0 | 8 | dos_int[4] | generated | `DATA_011F10_TABLE` |
 | `g22e8` | data | 0x22e8 | 8 | dos_int[4] | generated |  |
-| `g22f0` | data | 0x22f0 | 18 | struct input | generated |  |
+| `g22f0` | data | 0x22f0 | 18 | struct input | run-owned |  |
 | `g2302` | data | 0x2302 | 19 | dos_char[19] | generated | `DATA_011F32_KEYBOARD_LABEL` |
 | `g2315` | data | 0x2315 | 17 | dos_char[17] | generated | `DATA_011F45_PLAYING_LABEL` |
 | `g2326` | data | 0x2326 | 21 | dos_char[21] | generated | `DATA_011F56_OBSTACLES_LABEL` |
@@ -381,10 +334,10 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `g2356` | data | 0x2356 | 20 | struct dialog | generated | `DATA_011F86_USER_CONTROL` |
 | `DATA_011F9A_NEW_USER_MESSAGE` | data | 0x236a | 17 | uint8_t[17] | generated |  |
 | `DATA_011FAB_ZERO_PREFIX` | data | 0x237b | 1 | uint8_t[1] | generated |  |
-| `sound_request_count` | data | 0x237c | 2 | dos_int | generated | `g237c` |
-| `music_track_handle` | data | 0x237e | 2 |  | ported-C:F_D5BA | `g237e` |
-| `g2380` | data | 0x2380 | 2990 | dos_char[23][130] | generated | `DATA_011FB0_ZERO_REGION` |
-| `g2f30` | data | 0x2f30 | 162 | dos_uchar[162] | generated |  |
+| `sound_request_count` | data | 0x237c | 2 | dos_int | run-owned | `g237c` |
+| `music_track_handle` | data | 0x237e | 2 |  | run-owned | `g237e` |
+| `g2380` | data | 0x2380 | 2990 | dos_char | run-owned | `DATA_011FB0_ZERO_REGION` |
+| `g2f30` | data | 0x2f30 | 162 | dos_uchar | run-owned |  |
 | `sound_instrument_region` | data | 0x2fd2 | 1924 | uint8_t[1924] | generated |  |
 | `cur_idx` | bss | 0x3902 | 2 | dos_int | subsystem-owned | `GAME_BSS`, `g3902` |
 | `g3904` | bss | 0x3904 | 32 | dos_int | subsystem-owned |  |
@@ -392,188 +345,186 @@ A declared type genuinely overlaps a neighboring struct-shaped recipe component'
 | `rect_queue_write_ptr` | bss | 0x40c4 | 4 | dos_char | subsystem-owned | `dst`, `edge`, `g40c4` |
 | `result` | bss | 0x40c8 | 2 | dos_int | subsystem-owned | `g40c8` |
 | `g40ca` | bss | 0x40ca | 4 | dos_char | subsystem-owned |  |
-| `g40ce` | bss | 0x40ce | 2 | dos_int | generated |  |
-| `objtab` | bss | 0x40d0 | 4 | dos_char * | generated | `g40d0` |
-| `actor_sprite_dims_table` | bss | 0x40d4 | 672 | dos_char[672] | generated | `g40d4` |
-| `board_state_block` | bss | 0x4374 | 10064 | uint8_t[10064] | generated |  |
-| `g6ac4` | bss | 0x6ac4 | 482 | dos_char[482][1] | generated |  |
-| `g6ca6` | bss | 0x6ca6 | 482 | dos_char[482][1] | generated |  |
-| `g6e88` | bss | 0x6e88 | 162 | dos_char[162][1] | generated | `s6e88` |
-| `a6f2a` | bss | 0x6f2a | 904 | dos_char[4][226] | generated | `g6f2a` |
-| `a72b2` | bss | 0x72b2 | 172 | dos_char *[43] | generated |  |
-| `g735e` | bss | 0x735e | 162 | dos_char[162][1] | generated | `s735e` |
-| `g7400` | bss | 0x7400 | 162 | dos_char[162][1] | generated | `s7400` |
-| `a74a2` | bss | 0x74a2 | 1122 | dos_char[6][187] | generated |  |
-| `g7904` | bss | 0x7904 | 187 | dos_char[187][1] | generated |  |
-| `cel` | bss | 0x79bf | 3965 | uint8_t[3965] :warning: conflict | generated | `s79bf` |
-| `a893c` | bss | 0x893c | 686 | dos_char[7][98] | generated | `g893c` |
-| `xa` | bss | 0x8bea | 10 | dos_int[5] | generated | `g8bea`, `w8bea` |
-| `ya` | bss | 0x8bf4 | 10 | dos_int[5] | generated | `g8bf4`, `w8bf4` |
-| `game_abort_jmpbuf` | bss | 0x8bfe | 20 | jmp_buf | generated | `g8bfe` |
-| `s8c12` | bss | 0x8c12 | 2770 | dos_char[2770] | generated |  |
-| `g96e4` | bss | 0x96e4 | 2 | dos_int | generated |  |
-| `g96e6` | bss | 0x96e6 | 4 | dos_uchar * | generated |  |
-| `g96ea` | bss | 0x96ea | 4 | dos_uchar * | generated |  |
-| `g96ee` | bss | 0x96ee | 674 | dos_uchar[674] :warning: conflict | generated | `str96ee` |
-| `g9990` | bss | 0x9990 | 66 | dos_char[66][1] | generated |  |
-| `resource_stripe_table` | bss | 0x99d2 | 4 | dos_char * | generated | `g99d2`, `pool` |
-| `g99d6` | bss | 0x99d6 | 4 | dos_char * | generated |  |
-| `g99da` | bss | 0x99da | 130 | dos_char[130][1] | generated | `s99da` |
-| `g9a5c` | bss | 0x9a5c | 130 | dos_char[130][1] | generated | `s9a5c` |
-| `campaign_round_node_cursor` | bss | 0x9ade | 2 | dos_int | generated | `g9ade` |
-| `g9ae0` | bss | 0x9ae0 | 142 | dos_char[142][1] | generated | `s9ae0` |
-| `g9b6e` | bss | 0x9b6e | 142 | dos_char[142][1] | generated | `s9b6e` |
-| `tile_width_table` | bss | 0x9bfc | 84 | dos_uchar[84] | generated | `g9bfc` |
-| `g9c50` | bss | 0x9c50 | 162 | dos_char[162][1] | generated | `s9c50` |
-| `g9cf2` | bss | 0x9cf2 | 2500 | dos_uchar[2500] | generated |  |
-| `ga6b6` | bss | 0xa6b6 | 2500 | dos_uchar[2500] | generated |  |
-| `gb07a` | bss | 0xb07a | 2 | dos_int | generated |  |
-| `resource_ptr_table` | bss | 0xb07c | 336 | dos_char *[84] | generated | `gb07c` |
-| `gb1cc` | bss | 0xb1cc | 482 | dos_char[482][1] | generated |  |
-| `level_state_block` | bss | 0xb3ae | 3000 | uint8_t[3000] | generated |  |
-| `tile_height_table` | bss | 0xbf66 | 84 | dos_uchar[84] | generated | `gbf66` |
-| `board_record_index` | bss | 0xbfba | 2 | dos_int | generated | `gbfba` |
-| `board_records` | bss | 0xbfbc | 4 | dos_char * | generated | `gbfbc`, `vram` |
-| `record_table_root` | bss | 0xbfc0 | 4 | dos_char * | generated | `gbfc0` |
-| `icon_record_list_ptr` | bss | 0xbfc4 | 4 | dos_uchar * | generated | `gbfc4` |
-| `sprite_tile_bank` | bss | 0xbfc8 | 4 | dos_char * | generated | `gbfc8`, `sprbase` |
-| `gbfcc` | bss | 0xbfcc | 1 | dos_char :warning: conflict | generated |  |
+| `g40ce` | bss | 0x40ce | 2 | dos_int | run-owned |  |
+| `objtab` | bss | 0x40d0 | 4 | dos_char | run-owned | `g40d0` |
+| `actor_sprite_dims_table` | bss | 0x40d4 | 672 | dos_char | run-owned | `g40d4` |
+| `board_state_block` | bss | 0x4374 | 10064 | uint8_t | run-owned |  |
+| `g6ac4` | bss | 0x6ac4 | 482 | dos_char | run-owned |  |
+| `g6ca6` | bss | 0x6ca6 | 482 | dos_char | run-owned |  |
+| `g6e88` | bss | 0x6e88 | 162 | dos_char | run-owned | `s6e88` |
+| `a6f2a` | bss | 0x6f2a | 904 | dos_char | run-owned | `g6f2a` |
+| `a72b2` | bss | 0x72b2 | 172 | dos_char | run-owned |  |
+| `g735e` | bss | 0x735e | 162 | dos_char | run-owned | `s735e` |
+| `g7400` | bss | 0x7400 | 162 | dos_char | run-owned | `s7400` |
+| `a74a2` | bss | 0x74a2 | 1122 | dos_char | run-owned |  |
+| `g7904` | bss | 0x7904 | 187 | dos_char | run-owned |  |
+| `cel` | bss | 0x79bf | 3965 |  :warning: conflict | run-owned | `s79bf` |
+| `a893c` | bss | 0x893c | 686 | dos_char | run-owned | `g893c` |
+| `xa` | bss | 0x8bea | 10 | dos_int | run-owned | `g8bea`, `w8bea` |
+| `ya` | bss | 0x8bf4 | 10 | dos_int | run-owned | `g8bf4`, `w8bf4` |
+| `game_abort_jmpbuf` | bss | 0x8bfe | 20 | jmp_buf | run-owned | `g8bfe` |
+| `s8c12` | bss | 0x8c12 | 2770 | dos_char | run-owned |  |
+| `g96e4` | bss | 0x96e4 | 2 | dos_int | run-owned |  |
+| `g96e6` | bss | 0x96e6 | 4 | dos_uchar | run-owned |  |
+| `g96ea` | bss | 0x96ea | 4 | dos_uchar | run-owned |  |
+| `g96ee` | bss | 0x96ee | 674 | dos_uchar :warning: conflict | run-owned | `str96ee` |
+| `g9990` | bss | 0x9990 | 66 | dos_char | run-owned |  |
+| `resource_stripe_table` | bss | 0x99d2 | 4 | dos_char | run-owned | `g99d2`, `pool` |
+| `g99d6` | bss | 0x99d6 | 4 | dos_char | run-owned |  |
+| `g99da` | bss | 0x99da | 130 | dos_char | run-owned | `s99da` |
+| `g9a5c` | bss | 0x9a5c | 130 | dos_char | run-owned | `s9a5c` |
+| `campaign_round_node_cursor` | bss | 0x9ade | 2 | dos_int | run-owned | `g9ade` |
+| `g9ae0` | bss | 0x9ae0 | 142 | dos_char | run-owned | `s9ae0` |
+| `g9b6e` | bss | 0x9b6e | 142 | dos_char | run-owned | `s9b6e` |
+| `tile_width_table` | bss | 0x9bfc | 84 | dos_uchar | run-owned | `g9bfc` |
+| `g9c50` | bss | 0x9c50 | 162 | dos_char | run-owned | `s9c50` |
+| `g9cf2` | bss | 0x9cf2 | 2500 | dos_uchar | run-owned |  |
+| `ga6b6` | bss | 0xa6b6 | 2500 | dos_uchar | run-owned |  |
+| `gb07a` | bss | 0xb07a | 2 | dos_int | run-owned |  |
+| `resource_ptr_table` | bss | 0xb07c | 336 | dos_char | run-owned | `gb07c` |
+| `gb1cc` | bss | 0xb1cc | 482 | dos_char | run-owned |  |
+| `level_state_block` | bss | 0xb3ae | 3000 | uint8_t | run-owned |  |
+| `tile_height_table` | bss | 0xbf66 | 84 | dos_uchar | run-owned | `gbf66` |
+| `board_record_index` | bss | 0xbfba | 2 | dos_int | run-owned | `gbfba` |
+| `board_records` | bss | 0xbfbc | 4 | dos_char | run-owned | `gbfbc`, `vram` |
+| `record_table_root` | bss | 0xbfc0 | 4 | dos_char | run-owned | `gbfc0` |
+| `icon_record_list_ptr` | bss | 0xbfc4 | 4 | dos_uchar | run-owned | `gbfc4` |
+| `sprite_tile_bank` | bss | 0xbfc8 | 4 | dos_char | run-owned | `gbfc8`, `sprbase` |
+| `gbfcc` | bss | 0xbfcc | 1 | dos_char :warning: conflict | run-owned |  |
 | `display_mode` | bss | 0xbfcd | 1 | dos_char :warning: conflict | subsystem-owned | `bbfcd`, `gbfcd`, `mode`, `vmode` |
-| `gbfde` | bss | 0xbfde | 4 | dos_uint * :warning: conflict | generated | `t3` |
-| `t1` | bss | 0xbfe2 | 4 | dos_char * | generated |  |
-| `t2` | bss | 0xbfe6 | 4 | dos_char * | generated |  |
-| `buf` | bss | 0xbfee | 88 | dos_char *[22] :warning: conflict | generated | `gbfee` |
-| `gc046` | bss | 0xc046 | 2 | dos_int | generated |  |
-| `gc048` | bss | 0xc048 | 2 | dos_int | generated |  |
-| `gc04a` | bss | 0xc04a | 2 | dos_int | generated |  |
-| `gc04c` | bss | 0xc04c | 2 | dos_int | generated |  |
-| `gc04e` | bss | 0xc04e | 2 | dos_int | generated |  |
-| `tx` | bss | 0xc050 | 48 | dos_int[24] | generated | `gc050` |
-| `ty` | bss | 0xc080 | 48 | dos_int[24] | generated | `gc080` |
-| `gc0b0` | bss | 0xc0b0 | 2 | dos_int | generated |  |
-| `gc0b2` | bss | 0xc0b2 | 2 | dos_int | generated |  |
-| `gc0b4` | bss | 0xc0b4 | 2 | dos_int | generated |  |
-| `gc0b6` | bss | 0xc0b6 | 2 | dos_int | generated |  |
-| `raycast_beam_direction_index` | bss | 0xc0b8 | 2 | dos_int | generated | `gc0b8` |
-| `gc0ba` | bss | 0xc0ba | 4 | dos_char * | generated |  |
-| `gc0be` | bss | 0xc0be | 2 | dos_int | generated |  |
-| `gc0c0` | bss | 0xc0c0 | 2 | dos_int | generated |  |
-| `gc0c2` | bss | 0xc0c2 | 2 | dos_int | generated |  |
-| `gc0c4` | bss | 0xc0c4 | 4 | dos_char * | generated |  |
+| `gbfde` | bss | 0xbfde | 4 | dos_uint :warning: conflict | run-owned | `t3` |
+| `t1` | bss | 0xbfe2 | 4 | dos_char | run-owned |  |
+| `t2` | bss | 0xbfe6 | 4 | dos_char | run-owned |  |
+| `buf` | bss | 0xbfee | 88 | dos_char :warning: conflict | run-owned | `gbfee` |
+| `gc046` | bss | 0xc046 | 2 | dos_int | run-owned |  |
+| `gc048` | bss | 0xc048 | 2 | dos_int | run-owned |  |
+| `gc04a` | bss | 0xc04a | 2 | dos_int | run-owned |  |
+| `gc04c` | bss | 0xc04c | 2 | dos_int | run-owned |  |
+| `gc04e` | bss | 0xc04e | 2 | dos_int | run-owned |  |
+| `tx` | bss | 0xc050 | 48 | dos_int | run-owned | `gc050` |
+| `ty` | bss | 0xc080 | 48 | dos_int | run-owned | `gc080` |
+| `gc0b0` | bss | 0xc0b0 | 2 | dos_int | run-owned |  |
+| `gc0b2` | bss | 0xc0b2 | 2 | dos_int | run-owned |  |
+| `gc0b4` | bss | 0xc0b4 | 2 | dos_int | run-owned |  |
+| `gc0b6` | bss | 0xc0b6 | 2 | dos_int | run-owned |  |
+| `raycast_beam_direction_index` | bss | 0xc0b8 | 2 | dos_int | run-owned | `gc0b8` |
+| `gc0ba` | bss | 0xc0ba | 4 | dos_char | run-owned |  |
+| `gc0be` | bss | 0xc0be | 2 | dos_int | run-owned |  |
+| `gc0c0` | bss | 0xc0c0 | 2 | dos_int | run-owned |  |
+| `gc0c2` | bss | 0xc0c2 | 2 | dos_int | run-owned |  |
+| `gc0c4` | bss | 0xc0c4 | 4 | dos_char | run-owned |  |
 | `current_drive` | bss | 0xc0c8 | 1 | dos_char | subsystem-owned | `gc0c8` |
 | `slot_file_handle` | bss | 0xc0c9 | 2 | dos_int | subsystem-owned | `gc0c9` |
 | `gc0cb` | bss | 0xc0cb | 1 | dos_char | subsystem-owned |  |
 | `int9_saved_vector` | bss | 0xc0cc | 4 | void | subsystem-owned | `gc0cc` |
 | `gc0d0` | bss | 0xc0d0 | 4 | dos_ulong | subsystem-owned |  |
 | `timer_tick_phase` | bss | 0xc0d4 | 2 | dos_int | subsystem-owned | `gc0d4` |
-| `gc0d6` | bss | 0xc0d6 | 8 | dos_uchar *[2] | generated |  |
+| `gc0d6` | bss | 0xc0d6 | 8 | dos_uchar | run-owned |  |
 | `gc0de` | bss | 0xc0de | 2 | dos_uint | subsystem-owned |  |
 | `gc0e0` | bss | 0xc0e0 | 2 | dos_uint | subsystem-owned |  |
 | `gc0e2` | bss | 0xc0e2 | 2 | dos_uint | subsystem-owned |  |
 | `gc0e4` | bss | 0xc0e4 | 2 | dos_uint | subsystem-owned |  |
 | `gc0e6` | bss | 0xc0e6 | 2 | dos_uint | subsystem-owned |  |
 | `dialog_line_height` | bss | 0xc0e8 | 2 | dos_int | subsystem-owned | `gc0e8` |
-| `gc0ea` | bss | 0xc0ea | 2 | dos_uint | generated |  |
-| `gc0ec` | bss | 0xc0ec | 2 | dos_int | generated |  |
-| `gc0ee` | bss | 0xc0ee | 4 | dos_char * | generated |  |
-| `gc0f2` | bss | 0xc0f2 | 4 | dos_char * | generated |  |
-| `gc0f6` | bss | 0xc0f6 | 4 | dos_char * | generated |  |
-| `gc0fa` | bss | 0xc0fa | 2 | dos_int | generated |  |
-| `gc0fc` | bss | 0xc0fc | 2 | dos_int | generated |  |
-| `gc0fe` | bss | 0xc0fe | 4 | uint8_t * :warning: conflict | generated |  |
-| `dialog_text_inset_x` | bss | 0xc102 | 2 | dos_int | generated | `gc102` |
-| `dialog_button_str` | bss | 0xc104 | 2 | dos_int | generated | `gc104` |
-| `dialog_box_y` | bss | 0xc106 | 2 | dos_int | generated | `gc106` |
-| `dialog_box_w` | bss | 0xc108 | 2 | dos_int | generated | `gc108` |
-| `dialog_box_x` | bss | 0xc10a | 2 | dos_int | generated | `gc10a` |
-| `dialog_divider1_y` | bss | 0xc10c | 2 | dos_int | generated | `gc10c` |
-| `dialog_divider2_y` | bss | 0xc10e | 2 | dos_int | generated | `gc10e` |
-| `dialog_button_label_y` | bss | 0xc110 | 2 | dos_int | generated | `gc110` |
-| `dialog_button1_label_off` | bss | 0xc112 | 2 | dos_char * | generated | `gc112` |
-| `dialog_button2_label_off` | bss | 0xc114 | 2 | dos_char * | generated | `gc114` |
-| `dialog_button1_label_w` | bss | 0xc116 | 2 | dos_int | generated | `gc116` |
-| `dialog_button2_label_w` | bss | 0xc118 | 2 | dos_int | generated | `gc118` |
-| `dialog_box_h` | bss | 0xc11a | 2 | dos_int | generated | `gc11a` |
-| `dialog_button1_label_x` | bss | 0xc11c | 2 | dos_int | generated | `gc11c` |
-| `dialog_button2_label_x` | bss | 0xc11e | 2 | dos_int | generated | `gc11e` |
-| `dialog_button_label_x` | bss | 0xc120 | 2 | dos_int | generated | `gc120` |
-| `dialog_title_x` | bss | 0xc122 | 2 | dos_int | generated | `gc122` |
-| `dialog_button1_label_rows` | bss | 0xc124 | 2 | dos_int | generated | `gc124` |
-| `dialog_button2_label_rows` | bss | 0xc126 | 2 | dos_int | generated | `gc126` |
-| `dialog_text_inset_y` | bss | 0xc128 | 2 | dos_int | generated | `gc128` |
-| `dialog_text_inset_x2` | bss | 0xc12a | 2 | dos_int | generated | `gc12a` |
-| `dialog_button1_label_cx` | bss | 0xc12c | 2 | dos_int | generated | `gc12c` |
-| `dialog_button2_label_cx` | bss | 0xc12e | 2 | dos_int | generated | `gc12e` |
-| `puzzle_piece_total` | bss | 0xc130 | 2 | dos_int | generated | `gc130` |
-| `gc132_tile` | bss | 0xc132 | 2 | struct gc316_tile | generated |  |
-| `puzzle_solved_flag` | bss | 0xc134 | 1 | dos_char | generated | `gc134` |
-| `puzzle_cursor_col` | bss | 0xc135 | 1 | dos_char | generated | `gc135` |
-| `gc136` | bss | 0xc136 | 480 | dos_char[2][240] | generated |  |
-| `puzzle_grid` | bss | 0xc316 | 48 | struct gc316_tile[4][6] | generated | `gc316` |
-| `puzzle_cursor_row` | bss | 0xc346 | 1 | dos_char | generated | `gc346` |
-| `score_panel_x` | bss | 0xc34e | 2 | dos_int | generated | `gc34e` |
-| `score_panel_y` | bss | 0xc350 | 2 | dos_int | generated | `gc350` |
-| `gc352` | bss | 0xc352 | 2 | dos_int | generated |  |
-| `gc354` | bss | 0xc354 | 2 | dos_int | generated |  |
-| `gc356` | bss | 0xc356 | 3 | dos_char[3] | generated |  |
-| `gc359` | bss | 0xc359 | 2 | dos_int | generated |  |
-| `gc35b` | bss | 0xc35b | 2 | dos_int | generated |  |
-| `gc35d` | bss | 0xc35d | 2 | dos_int | generated |  |
-| `slot_transfer_table` | bss | 0xc360 | 270 | struct c470_record[10] | generated | `gc360` |
-| `slot_select_error` | bss | 0xc46e | 2 | dos_int | generated | `err`, `gc46e` |
-| `slot_table` | bss | 0xc470 | 270 | struct c470_record[10] :warning: conflict | generated | `c470`, `gc470`, `tbl` |
-| `slot_used_count` | bss | 0xc57e | 2 | dos_int | generated | `cur`, `gc57e` |
-| `gc580` | bss | 0xc580 | 4 | dos_char * | generated |  |
-| `gc584` | bss | 0xc584 | 4 | dos_char * | generated |  |
-| `gc588` | bss | 0xc588 | 2 | dos_int | generated |  |
-| `gc58a` | bss | 0xc58a | 4 | dos_char * | generated |  |
-| `gc58e` | bss | 0xc58e | 4 | dos_char * | generated |  |
-| `gc592` | bss | 0xc592 | 4 | dos_char * | generated |  |
-| `gc596` | bss | 0xc596 | 4 | dos_char * | generated |  |
-| `gc59a` | bss | 0xc59a | 4 | dos_char * | generated |  |
-| `gc59e` | bss | 0xc59e | 4 | dos_char * | generated |  |
-| `gc5a2` | bss | 0xc5a2 | 2 | dos_int | generated |  |
-| `gc5a4` | bss | 0xc5a4 | 4 | dos_char * | generated |  |
-| `gc5a8` | bss | 0xc5a8 | 4 | dos_char * | generated |  |
-| `gc5ac` | bss | 0xc5ac | 4 | dos_char * | generated |  |
-| `gc5b0` | bss | 0xc5b0 | 2 | dos_int | generated |  |
-| `gc5b2` | bss | 0xc5b2 | 8 | dos_int[4] | generated |  |
-| `player_select_index` | bss | 0xc5ba | 2 | dos_int | generated | `gc5ba` |
+| `gc0ea` | bss | 0xc0ea | 2 | dos_uint | run-owned |  |
+| `gc0ec` | bss | 0xc0ec | 2 | dos_int | run-owned |  |
+| `gc0ee` | bss | 0xc0ee | 4 | dos_char | run-owned |  |
+| `gc0f2` | bss | 0xc0f2 | 4 | dos_char | run-owned |  |
+| `gc0f6` | bss | 0xc0f6 | 4 | dos_char | run-owned |  |
+| `gc0fa` | bss | 0xc0fa | 2 | dos_int | run-owned |  |
+| `gc0fc` | bss | 0xc0fc | 2 | dos_int | run-owned |  |
+| `gc0fe` | bss | 0xc0fe | 4 |  :warning: conflict | run-owned |  |
+| `dialog_text_inset_x` | bss | 0xc102 | 2 | dos_int | run-owned | `gc102` |
+| `dialog_button_str` | bss | 0xc104 | 2 | dos_int | run-owned | `gc104` |
+| `dialog_box_y` | bss | 0xc106 | 2 | dos_int | run-owned | `gc106` |
+| `dialog_box_w` | bss | 0xc108 | 2 | dos_int | run-owned | `gc108` |
+| `dialog_box_x` | bss | 0xc10a | 2 | dos_int | run-owned | `gc10a` |
+| `dialog_divider1_y` | bss | 0xc10c | 2 | dos_int | run-owned | `gc10c` |
+| `dialog_divider2_y` | bss | 0xc10e | 2 | dos_int | run-owned | `gc10e` |
+| `dialog_button_label_y` | bss | 0xc110 | 2 | dos_int | run-owned | `gc110` |
+| `dialog_button1_label_off` | bss | 0xc112 | 2 | dos_char | run-owned | `gc112` |
+| `dialog_button2_label_off` | bss | 0xc114 | 2 | dos_char | run-owned | `gc114` |
+| `dialog_button1_label_w` | bss | 0xc116 | 2 | dos_int | run-owned | `gc116` |
+| `dialog_button2_label_w` | bss | 0xc118 | 2 | dos_int | run-owned | `gc118` |
+| `dialog_box_h` | bss | 0xc11a | 2 | dos_int | run-owned | `gc11a` |
+| `dialog_button1_label_x` | bss | 0xc11c | 2 | dos_int | run-owned | `gc11c` |
+| `dialog_button2_label_x` | bss | 0xc11e | 2 | dos_int | run-owned | `gc11e` |
+| `dialog_button_label_x` | bss | 0xc120 | 2 | dos_int | run-owned | `gc120` |
+| `dialog_title_x` | bss | 0xc122 | 2 | dos_int | run-owned | `gc122` |
+| `dialog_button1_label_rows` | bss | 0xc124 | 2 | dos_int | run-owned | `gc124` |
+| `dialog_button2_label_rows` | bss | 0xc126 | 2 | dos_int | run-owned | `gc126` |
+| `dialog_text_inset_y` | bss | 0xc128 | 2 | dos_int | run-owned | `gc128` |
+| `dialog_text_inset_x2` | bss | 0xc12a | 2 | dos_int | run-owned | `gc12a` |
+| `dialog_button1_label_cx` | bss | 0xc12c | 2 | dos_int | run-owned | `gc12c` |
+| `dialog_button2_label_cx` | bss | 0xc12e | 2 | dos_int | run-owned | `gc12e` |
+| `puzzle_piece_total` | bss | 0xc130 | 2 | dos_int | run-owned | `gc130` |
+| `gc132_tile` | bss | 0xc132 | 2 | struct gc316_tile | run-owned |  |
+| `puzzle_solved_flag` | bss | 0xc134 | 1 | dos_char | run-owned | `gc134` |
+| `puzzle_cursor_col` | bss | 0xc135 | 1 | dos_char | run-owned | `gc135` |
+| `gc136` | bss | 0xc136 | 480 | dos_char | run-owned |  |
+| `puzzle_grid` | bss | 0xc316 | 48 | struct gc316_tile | run-owned | `gc316` |
+| `puzzle_cursor_row` | bss | 0xc346 | 1 | dos_char | run-owned | `gc346` |
+| `score_panel_x` | bss | 0xc34e | 2 | dos_int | run-owned | `gc34e` |
+| `score_panel_y` | bss | 0xc350 | 2 | dos_int | run-owned | `gc350` |
+| `gc352` | bss | 0xc352 | 2 | dos_int | run-owned |  |
+| `gc354` | bss | 0xc354 | 2 | dos_int | run-owned |  |
+| `gc356` | bss | 0xc356 | 3 | dos_char | run-owned |  |
+| `gc359` | bss | 0xc359 | 2 | dos_int | run-owned |  |
+| `gc35b` | bss | 0xc35b | 2 | dos_int | run-owned |  |
+| `gc35d` | bss | 0xc35d | 2 | dos_int | run-owned |  |
+| `slot_transfer_table` | bss | 0xc360 | 270 | struct c470_record | run-owned | `gc360` |
+| `slot_select_error` | bss | 0xc46e | 2 | dos_int | run-owned | `err`, `gc46e` |
+| `slot_table` | bss | 0xc470 | 270 | struct c470_record :warning: conflict | run-owned | `c470`, `gc470`, `tbl` |
+| `slot_used_count` | bss | 0xc57e | 2 | dos_int | run-owned | `cur`, `gc57e` |
+| `gc580` | bss | 0xc580 | 4 | dos_char | run-owned |  |
+| `gc584` | bss | 0xc584 | 4 | dos_char | run-owned |  |
+| `gc588` | bss | 0xc588 | 2 | dos_int | run-owned |  |
+| `gc58a` | bss | 0xc58a | 4 | dos_char | run-owned |  |
+| `gc58e` | bss | 0xc58e | 4 | dos_char | run-owned |  |
+| `gc592` | bss | 0xc592 | 4 | dos_char | run-owned |  |
+| `gc596` | bss | 0xc596 | 4 | dos_char | run-owned |  |
+| `gc59a` | bss | 0xc59a | 4 | dos_char | run-owned |  |
+| `gc59e` | bss | 0xc59e | 4 | dos_char | run-owned |  |
+| `gc5a2` | bss | 0xc5a2 | 2 | dos_int | run-owned |  |
+| `gc5a4` | bss | 0xc5a4 | 4 | dos_char | run-owned |  |
+| `gc5a8` | bss | 0xc5a8 | 4 | dos_char | run-owned |  |
+| `gc5ac` | bss | 0xc5ac | 4 | dos_char | run-owned |  |
+| `gc5b0` | bss | 0xc5b0 | 2 | dos_int | run-owned |  |
+| `gc5b2` | bss | 0xc5b2 | 8 | dos_int | run-owned |  |
+| `player_select_index` | bss | 0xc5ba | 2 | dos_int | run-owned | `gc5ba` |
 | `ui_gfx_shadow_b` | bss | 0xc5be | 4 | dos_char | subsystem-owned | `gc5be` |
 | `ui_gfx_shadow_a` | bss | 0xc5c6 | 4 | dos_char | subsystem-owned | `gc5c6` |
 | `ui_gfx_blob` | bss | 0xc5ca | 4 | dos_char :warning: conflict | subsystem-owned | `gc5ca`, `src` |
-| `gc5ce` | bss | 0xc5ce | 12 | dos_char *[3] | generated |  |
-| `gc5da` | bss | 0xc5da | 4 | dos_char * | generated |  |
-| `gc5de` | bss | 0xc5de | 2 | dos_uint | generated |  |
-| `gc5e0` | bss | 0xc5e0 | 2 | dos_uint | generated |  |
-| `gc5e4` | bss | 0xc5e4 | 2 | dos_int | generated |  |
-| `gc5e6` | bss | 0xc5e6 | 4 | dos_char * | generated |  |
-| `gc5ea` | bss | 0xc5ea | 96 | dos_uchar[96] :warning: conflict | generated | `tab_oct` |
-| `gc64a` | bss | 0xc64a | 96 | dos_uchar[96] :warning: conflict | generated | `tab_ix` |
-| `opl_am_depth` | bss | 0xc6aa | 1 | dos_char | generated | `gc6aa` |
-| `en` | bss | 0xc6ab | 9 | dos_char[9] | generated | `gc6ab` |
-| `opl_note_select` | bss | 0xc6b4 | 1 | dos_char | generated | `gc6b4` |
-| `opl_vib_depth` | bss | 0xc6b5 | 1 | dos_char | generated | `gc6b5` |
-| `gc6b6` | bss | 0xc6b6 | 11 | dos_char[11] | generated |  |
-| `music_tempo` | bss | 0xc6c1 | 2 | dos_int | generated | `gc6c1` |
-| `gc6c3` | bss | 0xc6c3 | 600 | dos_uchar[25][24] | generated |  |
-| `voice_param_record` | bss | 0xc91b | 252 | struct gc91b_entry[18] | generated | `gc91b` |
-| `tab_flag` | bss | 0xca17 | 11 | dos_char[11] | generated |  |
-| `opl_enabled` | bss | 0xca22 | 2 | dos_int | generated | `gca22` |
-| `gca24` | bss | 0xca24 | 44 | dos_char *[11] | generated |  |
-| `voice_level_table` | bss | 0xca50 | 18 | dos_char[18] :warning: conflict | generated | `gca50` |
-| `gca62` | bss | 0xca62 | 9 | dos_char[9] | generated | `off` |
-| `music_tempo_scaled` | bss | 0xca6b | 2 | dos_int | generated | `gca6b` |
-| `gca6d` | bss | 0xca6d | 22 | dos_uint[11] :warning: conflict | generated | `tab_bias` |
+| `gc5ce` | bss | 0xc5ce | 12 | dos_char | run-owned |  |
+| `gc5da` | bss | 0xc5da | 4 | dos_char | run-owned |  |
+| `gc5de` | bss | 0xc5de | 2 | dos_uint | run-owned |  |
+| `gc5e0` | bss | 0xc5e0 | 2 | dos_uint | run-owned |  |
+| `gc5e4` | bss | 0xc5e4 | 2 | dos_int | run-owned |  |
+| `gc5e6` | bss | 0xc5e6 | 4 | dos_char | run-owned |  |
+| `gc5ea` | bss | 0xc5ea | 96 | dos_uchar :warning: conflict | run-owned | `tab_oct` |
+| `gc64a` | bss | 0xc64a | 96 | dos_uchar :warning: conflict | run-owned | `tab_ix` |
+| `opl_am_depth` | bss | 0xc6aa | 1 | dos_char | run-owned | `gc6aa` |
+| `en` | bss | 0xc6ab | 9 | dos_char | run-owned | `gc6ab` |
+| `opl_note_select` | bss | 0xc6b4 | 1 | dos_char | run-owned | `gc6b4` |
+| `opl_vib_depth` | bss | 0xc6b5 | 1 | dos_char | run-owned | `gc6b5` |
+| `gc6b6` | bss | 0xc6b6 | 11 | dos_char | run-owned |  |
+| `music_tempo` | bss | 0xc6c1 | 2 | dos_int | run-owned | `gc6c1` |
+| `gc6c3` | bss | 0xc6c3 | 600 | dos_uchar | run-owned |  |
+| `voice_param_record` | bss | 0xc91b | 252 | struct gc91b_entry | run-owned | `gc91b` |
+| `tab_flag` | bss | 0xca17 | 11 | dos_char | run-owned |  |
+| `opl_enabled` | bss | 0xca22 | 2 | dos_int | run-owned | `gca22` |
+| `gca24` | bss | 0xca24 | 44 | dos_char | run-owned |  |
+| `voice_level_table` | bss | 0xca50 | 18 | dos_char :warning: conflict | run-owned | `gca50` |
+| `gca62` | bss | 0xca62 | 9 | dos_char | run-owned | `off` |
+| `music_tempo_scaled` | bss | 0xca6b | 2 | dos_int | run-owned | `gca6b` |
+| `gca6d` | bss | 0xca6d | 22 | dos_uint :warning: conflict | run-owned | `tab_bias` |
 
 ## Untyped symbols (supervisor: please resolve)
 
-2 generated objects have no historical-type evidence (typed_reserves/extern comment) and fall back to a plain byte array. Each listing includes any note explaining *why* (e.g. "no portable struct definition for `struct foo` yet").
+0 generated objects have no historical-type evidence (typed_reserves/extern comment) and fall back to a plain byte array. Each listing includes any note explaining *why* (e.g. "no portable struct definition for `struct foo` yet").
 
 | name | section | DS offset | size | note |
 |---|---|---|---|---|
-| `cel` | bss | 0x79bf | 3965 | historical 'struct CEL' has no portable definition yet [extern cel @ src/BOARD.C:32: struct CEL cel[]] |
-| `gc0fe` | bss | 0xc0fe | 4 | historical 'struct S' has no portable definition yet [extern gc0fe @ src/MENULIST.C:7: struct S *gc0fe] |
 
 ## Toolchain/alignment bytes not modeled
 
@@ -619,9 +570,5 @@ Point 5: every top-level object `portable/game/*.c` DEFINES (scan_ported_c_defin
 
 | name | DS offset | component id | defined in |
 |---|---|---|---|
-| `gb80` | 0x0b80 | `DATA_0107B0_TABLE` | `portable/game/prompts.c` |
-| `music_track_handle` | 0x237e | `DATA_011FAE_CACHED_INDEX` | `portable/game/rescache.c` |
-| `energy_meter` | (unknown) | (unknown) | `portable/game/prompts.c` |
-| `gb85` | (unknown) | (unknown) | `portable/game/prompts.c` |
-| `gc0d0` | (unknown) | (unknown) | `portable/game/timer.c` |
-| `hud_prompt_kind` | (unknown) | (unknown) | `portable/game/prompts.c` |
+| `dialog_box_w` | (unknown) | (unknown) | `portable/game/dialog.c` |
+| `gc0e4` | (unknown) | (unknown) | `portable/game/font.c` |

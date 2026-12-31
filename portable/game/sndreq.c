@@ -9,7 +9,7 @@
 void sound_start(void)
 {
     sound_stop_reset();
-    sound_request_count++;
+    game_active_session()->sound.suspended_requests++;
     timer_wait_ticks(1);
     sound_voices_disable_all();
 }
@@ -17,12 +17,12 @@ void sound_start(void)
 /* ---- F_D5A6 (original code at 0xD5A6) ---- */
 void sound_request_count_dec(void)
 {
-    if (--sound_request_count < 0)
-        sound_request_count = 0;
+    if (--game_active_session()->sound.suspended_requests < 0)
+        game_active_session()->sound.suspended_requests = 0;
 }
 
 /* ---- F_D5B3 (original code at 0xD5B3) ---- */
 void sound_request_count_clear(void)
 {
-    sound_request_count = 0;
+    game_active_session()->sound.suspended_requests = 0;
 }

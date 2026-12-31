@@ -13,9 +13,9 @@ void anim_step_loop(dos_int a, dos_int b, dos_int c, dos_int d, dos_int e, dos_i
         if (intro_skip_poll())
             return;
         timer_deadline_arm(9);
-        if (display_mode == 5)
+        if (game_active_session()->surface.display == 5)
             anim_step_row_copy(a, b, q, d, e, f, i, 0x140);
-        else if (display_mode == 2)
+        else if (game_active_session()->surface.display == 2)
             anim_step_row_copy(a / 4, b, q / 4, d, e / 4, f, i, 0x50);
         else
             anim_step_row_copy(a / 2, b, q / 2, d, e / 2, f, i, 0xa0);

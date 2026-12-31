@@ -56,7 +56,7 @@ static bool s_deterministic;   /* --deterministic: manual ticks, virtual time fo
 static Uint64 now_ms(void)
 {
     if (s_deterministic)
-        return (Uint64)((double)timer_ticks * 1000.0 / TIMER_TICK_HZ);
+        return (Uint64)((double)game_active_session()->clock.ticks * 1000.0 / TIMER_TICK_HZ);
     return SDL_GetTicks();
 }
 
@@ -175,7 +175,7 @@ static void draw_demo_scene(void)
 }
 
 /* Write the presented VRAM as a binary PPM (DAC expanded to 8-bit RGB). */
-static const uint8_t *s_last_presented = gfx_vram;   /* what the window shows: live VRAM or a composed frame */
+static const uint8_t *s_last_presented;
 static void dump_vram_ppm(const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -183,7 +183,7 @@ static void dump_vram_ppm(const char *path)
         return;
     fprintf(f, "P6\n%d %d\n255\n", GFX_VRAM_W, GFX_VRAM_H);
     for (int i = 0; i < GFX_VRAM_W * GFX_VRAM_H; i++) {
-        const uint8_t *rgb6 = gfx_dac + s_last_presented[i] * 3;
+        const uint8_t *rgb6 = game_active_session()->surface.palette + s_last_presented[i] * 3;
         uint8_t rgb[3];
         for (int c = 0; c < 3; c++)
             rgb[c] = (uint8_t)((rgb6[c] << 2) | (rgb6[c] >> 4));
@@ -269,11 +269,11 @@ static void bringup_step(void)
     {
         static Uint64 idle_since, last_fire, last_ask; static uint32_t last_empty_seen;
         Uint64 now = now_ms();
-        if (input_empty_reads != last_empty_seen || input_blocked)
+        if (game_active_session()->keyboard.empty_reads != last_empty_seen || game_active_session()->keyboard.blocked)
             last_ask = now;                 /* the game asked for a key */
         if (now - last_ask > 500)
             idle_since = now;               /* no request for 500 ms: not idle-waiting */
-        last_empty_seen = input_empty_reads;
+        last_empty_seen = game_active_session()->keyboard.empty_reads;
         /* A marker entry is satisfied when the game emits that trace;
          * a '*' key entry before it keeps firing (when idle) until then. */
         {
@@ -351,7 +351,7 @@ static void tween_frame_observer(dos_ulong now_ticks, dos_ulong deadline_ticks)
     else
         s_tween_late++;
     s_tween_frames++;
-    gfx_tween_frame_publish(now, now + (double)period * (1000.0 / TIMER_TICK_HZ), gfx_vram_generation);
+    gfx_tween_frame_publish(now, now + (double)period * (1000.0 / TIMER_TICK_HZ), game_active_session()->surface.generation);
 }
 
 static void deterministic_tick_observer(void)
@@ -370,6 +370,7 @@ void crash_handler_install(void);
 
 int main(int argc, char **argv)
 {
+    s_last_presented = game_active_session()->surface.visible;
     crash_handler_install();
     bool selftest = false, demo = false;
     const char *assets = NULL, *saves = NULL, *config_path = NULL;
@@ -477,7 +478,7 @@ int main(int argc, char **argv)
     }
 
     if (demo) {
-        display_mode = 5;
+        game_active_session()->surface.display = 5;
         gfx_framebuffer_init();
         color_lookup_tables_init();
         video_load_palette(g11e);
@@ -527,7 +528,7 @@ int main(int argc, char **argv)
                  * publication continue uninterrupted on the game thread. */
                 gfx_tween_presenter_resume();
                 presented_generation = 0;
-                s_last_presented = gfx_vram;
+                s_last_presented = game_active_session()->surface.visible;
             }
             last_interpolation = interpolation_now;
             sdl_video_set_vsync(interpolation_now);
@@ -536,7 +537,7 @@ int main(int argc, char **argv)
             /* Host-rate presentation: a composed frame every refresh (vsync
              * paces the loop), or the live VRAM when there is no frame to
              * interpolate. */
-            uint32_t gen = gfx_vram_generation;
+            uint32_t gen = game_active_session()->surface.generation;
             /* Publish and compose must use the same clock domain.  SDL's
              * ticks are relative to SDL initialization, while sync_now_ns()
              * is the portable monotonic wall clock used by the game thread. */
@@ -546,13 +547,13 @@ int main(int argc, char **argv)
                  * composer stops (menu, dialog, transition) whatever the
                  * game presented meanwhile must still reach the window. */
                 s_last_presented = s_tween_frame;
-                sdl_video_present(s_tween_frame, gfx_dac);
+                sdl_video_present(s_tween_frame, game_active_session()->surface.palette);
                 window_needs_present = false;
                 sdl_video_pace_frame();             /* no-op when vsync already blocked */
-            } else if (gen != presented_generation || s_last_presented != gfx_vram || window_needs_present) {
+            } else if (gen != presented_generation || s_last_presented != game_active_session()->surface.visible || window_needs_present) {
                 presented_generation = gen;
-                s_last_presented = gfx_vram;
-                sdl_video_present(gfx_vram, gfx_dac);
+                s_last_presented = game_active_session()->surface.visible;
+                sdl_video_present(game_active_session()->surface.visible, game_active_session()->surface.palette);
                 window_needs_present = false;
                 if (gfx_present_sync_requested())
                     sdl_video_pace_frame();
@@ -560,9 +561,9 @@ int main(int argc, char **argv)
             } else {
                 SDL_Delay(2);
             }
-        } else if (gfx_vram_generation != presented_generation || demo || window_needs_present) {
-            presented_generation = gfx_vram_generation;
-            sdl_video_present(gfx_vram, gfx_dac);
+        } else if (game_active_session()->surface.generation != presented_generation || demo || window_needs_present) {
+            presented_generation = game_active_session()->surface.generation;
+            sdl_video_present(game_active_session()->surface.visible, game_active_session()->surface.palette);
             window_needs_present = false;
             if (gfx_present_sync_requested())
                 sdl_video_pace_frame();

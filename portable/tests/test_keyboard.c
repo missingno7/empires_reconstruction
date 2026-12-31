@@ -4,6 +4,7 @@
  * (level/edge state and the BIOS-style FIFO) against src/KEYBOARD.C's
  * switch.  No assets needed; always runs.
  */
+#include "game_session.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -26,43 +27,43 @@ static void test_arrows_and_released(void)
     /* Home (0x47): key_up_held + key_up_left_held, key_up_released only on
        break. */
     input_key_event(0x47, true, 0);
-    CHECK(key_up_held == 1 && key_up_left_held == 1 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.up == 1 && game_active_session()->keyboard.left == 1 && game_active_session()->keyboard.up_released == 0);
     input_key_event(0x47, false, 0);
-    CHECK(key_up_held == 0 && key_up_left_held == 0 && key_up_released == 1);
+    CHECK(game_active_session()->keyboard.up == 0 && game_active_session()->keyboard.left == 0 && game_active_session()->keyboard.up_released == 1);
 
     keyboard_irq_install();
 
     /* PgUp (0x49): key_up_held + key_up_right_held, key_up_released on
        break. */
     input_key_event(0x49, true, 0);
-    CHECK(key_up_held == 1 && key_up_right_held == 1 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.up == 1 && game_active_session()->keyboard.right == 1 && game_active_session()->keyboard.up_released == 0);
     input_key_event(0x49, false, 0);
-    CHECK(key_up_held == 0 && key_up_right_held == 0 && key_up_released == 1);
+    CHECK(game_active_session()->keyboard.up == 0 && game_active_session()->keyboard.right == 0 && game_active_session()->keyboard.up_released == 1);
 
     keyboard_irq_install();
 
     /* Up arrow (0x48): key_up_held only, key_up_released on break. */
     input_key_event(0x48, true, 0);
-    CHECK(key_up_held == 1 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.up == 1 && game_active_session()->keyboard.up_released == 0);
     input_key_event(0x48, false, 0);
-    CHECK(key_up_held == 0 && key_up_released == 1);
+    CHECK(game_active_session()->keyboard.up == 0 && game_active_session()->keyboard.up_released == 1);
 
     keyboard_irq_install();
 
     /* Left arrow (0x4B): key_up_left_held only, key_up_released untouched. */
     input_key_event(0x4B, true, 0);
-    CHECK(key_up_left_held == 1 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.left == 1 && game_active_session()->keyboard.up_released == 0);
     input_key_event(0x4B, false, 0);
-    CHECK(key_up_left_held == 0 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.left == 0 && game_active_session()->keyboard.up_released == 0);
 
     keyboard_irq_install();
 
     /* Right arrow (0x4D): key_up_right_held only, key_up_released
        untouched. */
     input_key_event(0x4D, true, 0);
-    CHECK(key_up_right_held == 1 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.right == 1 && game_active_session()->keyboard.up_released == 0);
     input_key_event(0x4D, false, 0);
-    CHECK(key_up_right_held == 0 && key_up_released == 0);
+    CHECK(game_active_session()->keyboard.right == 0 && game_active_session()->keyboard.up_released == 0);
 }
 
 static void test_g856_aliases(void)
@@ -71,56 +72,56 @@ static void test_g856_aliases(void)
        "if(!g856) break;" skips straight past the shared case body) and,
        being handled+gate-closed, never reach the FIFO either. */
     keyboard_irq_install();
-    b856 = 0;
+    game_active_session()->keyboard.keypad_aliases = 0;
 
     input_key_event(0x58, true, 0); /* alias of 0x47 */
-    CHECK(key_up_held == 0 && key_up_left_held == 0);
+    CHECK(game_active_session()->keyboard.up == 0 && game_active_session()->keyboard.left == 0);
     CHECK(keyboard_poll_nonblocking() == 0);
 
     input_key_event(0x29, true, 0); /* alias of 0x48 */
-    CHECK(key_up_held == 0);
+    CHECK(game_active_session()->keyboard.up == 0);
     CHECK(keyboard_poll_nonblocking() == 0);
 
     input_key_event(0x2B, true, 0); /* alias of 0x4B */
-    CHECK(key_up_left_held == 0);
+    CHECK(game_active_session()->keyboard.left == 0);
     CHECK(keyboard_poll_nonblocking() == 0);
 
     input_key_event(0x4E, true, 0); /* alias of 0x4D */
-    CHECK(key_up_right_held == 0);
+    CHECK(game_active_session()->keyboard.right == 0);
     CHECK(keyboard_poll_nonblocking() == 0);
 
     input_key_event(0x4A, true, 0); /* alias of 0x50 */
-    CHECK(gb6a == 0);
+    CHECK(game_active_session()->keyboard.down == 0);
     CHECK(keyboard_poll_nonblocking() == 0);
 
     /* b856 == 1: the aliases act exactly like their target scancode. */
     keyboard_irq_install();
-    b856 = 1;
+    game_active_session()->keyboard.keypad_aliases = 1;
 
     input_key_event(0x58, true, 0);
-    CHECK(key_up_held == 1 && key_up_left_held == 1);
+    CHECK(game_active_session()->keyboard.up == 1 && game_active_session()->keyboard.left == 1);
 
     keyboard_irq_install();
-    b856 = 1;
+    game_active_session()->keyboard.keypad_aliases = 1;
     input_key_event(0x29, true, 0);
-    CHECK(key_up_held == 1);
+    CHECK(game_active_session()->keyboard.up == 1);
 
     keyboard_irq_install();
-    b856 = 1;
+    game_active_session()->keyboard.keypad_aliases = 1;
     input_key_event(0x2B, true, 0);
-    CHECK(key_up_left_held == 1);
+    CHECK(game_active_session()->keyboard.left == 1);
 
     keyboard_irq_install();
-    b856 = 1;
+    game_active_session()->keyboard.keypad_aliases = 1;
     input_key_event(0x4E, true, 0);
-    CHECK(key_up_right_held == 1);
+    CHECK(game_active_session()->keyboard.right == 1);
 
     keyboard_irq_install();
-    b856 = 1;
+    game_active_session()->keyboard.keypad_aliases = 1;
     input_key_event(0x4A, true, 0);
-    CHECK(gb6a == 1);
+    CHECK(game_active_session()->keyboard.down == 1);
 
-    b856 = 0;
+    game_active_session()->keyboard.keypad_aliases = 0;
 }
 
 static void test_chain_gate(void)
@@ -161,9 +162,9 @@ static void test_ctrl_tracking(void)
     keyboard_irq_install();
 
     input_key_event(0x1D, true, 0);
-    CHECK(keyboard_state[1] == 1);
+    CHECK(game_active_session()->keyboard.control == 1);
     input_key_event(0x1D, false, 0);
-    CHECK(keyboard_state[1] == 0);
+    CHECK(game_active_session()->keyboard.control == 0);
 
     /* 0x1D falls through to default (unhandled), but the ROM BIOS never
        buffers shift-state keys, so the FIFO must stay empty. */

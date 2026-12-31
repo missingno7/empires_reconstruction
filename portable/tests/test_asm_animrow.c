@@ -32,7 +32,7 @@ static void check(const char *test, int cond, const char *what)
  * byte's value identifies exactly which offset it came from. */
 static void fill_row(dos_int row, uint8_t base, int n)
 {
-    for (int i = 0; i < n; i++) g3924[row][i] = (uint8_t)(base + i);
+    for (int i = 0; i < n; i++) game_active_session()->surface.rows[row][i] = (uint8_t)(base + i);
 }
 
 /* Single block (width == ANIMROW_XLAT_BLOCK_BYTES), 3 rows, step_index=0.
@@ -48,7 +48,7 @@ static void test_single_block_three_rows(void)
     const int span = 60; /* 3 rows * 20 */
 
     fill_row(0, 0x40, span);   /* source: g3924[0][i] = 0x40+i */
-    memset(g3924[10], 0xEE, (size_t)span); /* dest sentinel */
+    memset(game_active_session()->surface.rows[10], 0xEE, (size_t)span); /* dest sentinel */
 
     anim_step_row_copy(/*src_off=*/0, /*src_row_idx=*/0, /*width=*/16,
                         /*rows=*/3, /*dst_off=*/0, /*dst_row_idx=*/10,
@@ -58,14 +58,14 @@ static void test_single_block_three_rows(void)
     for (int i = 0; i < span; i++) {
         int is_touched = (i == touched[0] || i == touched[1] || i == touched[2]);
         uint8_t expect = is_touched ? (uint8_t)(0x40 + i) : 0xEE;
-        if (g3924[10][i] != expect) {
+        if (game_active_session()->surface.rows[10][i] != expect) {
             fprintf(stderr, "test_asm_animrow: FAIL %s: byte %d = 0x%02x, expected 0x%02x\n",
-                    t, i, g3924[10][i], expect);
+                    t, i, game_active_session()->surface.rows[10][i], expect);
             g_failures++;
         }
     }
     /* Source row must be untouched (copy direction is src -> dst only). */
-    check(t, g3924[0][12] == 0x40 + 12, "source row must not be modified");
+    check(t, game_active_session()->surface.rows[0][12] == 0x40 + 12, "source row must not be modified");
 }
 
 /* Three blocks (width=48), one row, row_stride==width (row_skip=0),
@@ -78,7 +78,7 @@ static void test_multi_block_one_row(void)
     const int span = 48;
 
     fill_row(1, 0x80, span);
-    memset(g3924[11], 0x11, (size_t)span);
+    memset(game_active_session()->surface.rows[11], 0x11, (size_t)span);
 
     anim_step_row_copy(0, 1, 48, 1, 0, 11, 5, 48);
 
@@ -86,9 +86,9 @@ static void test_multi_block_one_row(void)
     for (int i = 0; i < span; i++) {
         int is_touched = (i == touched[0] || i == touched[1] || i == touched[2]);
         uint8_t expect = is_touched ? (uint8_t)(0x80 + i) : 0x11;
-        if (g3924[11][i] != expect) {
+        if (game_active_session()->surface.rows[11][i] != expect) {
             fprintf(stderr, "test_asm_animrow: FAIL %s: byte %d = 0x%02x, expected 0x%02x\n",
-                    t, i, g3924[11][i], expect);
+                    t, i, game_active_session()->surface.rows[11][i], expect);
             g_failures++;
         }
     }
@@ -109,7 +109,7 @@ static void test_xlat_accessors(void)
 
 int main(void)
 {
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init(); /* real, contiguous g3924 rows to copy through */
 
     test_xlat_accessors();

@@ -3,5 +3,5 @@
 
 void menu_list_enable(void)
 {
-    menu_list_enabled = 1;
+    game_active_session()->menu.enabled = 1;
 }

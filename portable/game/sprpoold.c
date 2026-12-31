@@ -31,5 +31,5 @@ void sprite_pool_draw_masked(dos_char *dst, dos_int b, dos_uint mask)
     for (k = 0; k < 4; k++)
         if (mask & (1 << k))
             gfx_blit_bitmap(x + k * 14, b,
-                             (const uint8_t *)(gc0ee + ((const struct H *)gc0ee)->ofs[k] + 2));
+                             (const uint8_t *)(game_active_session()->hud.icons + ((const struct H *)game_active_session()->hud.icons)->ofs[k] + 2));
 }

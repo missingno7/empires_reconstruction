@@ -8,7 +8,9 @@ enum game_wait_reason {
     GAME_WAIT_ACTION,
     GAME_WAIT_CUE,
     GAME_WAIT_CONTENT,
-    GAME_CONTENT_READY
+    GAME_CONTENT_READY,
+    GAME_WAIT_POLL,
+    GAME_WAIT_ACTION_OR_DEADLINE
 };
 
 struct game_wait_request {

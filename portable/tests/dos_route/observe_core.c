@@ -37,13 +37,6 @@ static struct {
     int x, y, w, h;
 } copying_box;
 
-enum { SLOT_BYTES = 270 };
-struct slot_payload {
-    uint8_t bytes[SLOT_BYTES];
-    bool present;
-    bool stored;
-};
-static struct slot_payload memory_slots[2];
 static const char *memory_save_dir;
 
 static FILE *open_slot(const char *dir, unsigned slot, const char *mode)
@@ -53,60 +46,42 @@ static FILE *open_slot(const char *dir, unsigned slot, const char *mode)
     return n >= 0 && (size_t)n < sizeof path ? fopen(path, mode) : NULL;
 }
 
-static const uint8_t *load_slot(void *context, dos_uint index, size_t *size)
-{
-    struct slot_payload *slots = context;
-    if (index < 61 || index > 62 || !slots[index - 61].present)
-        return NULL;
-    *size = SLOT_BYTES;
-    return slots[index - 61].bytes;
-}
-
-static int store_slot(void *context, dos_uint index, const uint8_t *data, size_t size)
-{
-    struct slot_payload *slots = context;
-    if (index < 61 || index > 62 || size != SLOT_BYTES)
-        return -1;
-    struct slot_payload *slot = &slots[index - 61];
-    memcpy(slot->bytes, data, size);
-    slot->present = slot->stored = true;
-    return 0;
-}
-
 static void open_memory_saves(const char *dir)
 {
+    struct game_session *game = game_active_session();
     memory_save_dir = dir;
-    for (unsigned i = 0; i < 2; ++i) {
-        FILE *file = open_slot(dir, i + 61, "rb");
+    game_saves_use_memory(game);
+    for (unsigned record = GAME_SAVE_ACTIVE; record <= GAME_SAVE_TRANSFER; ++record) {
+        FILE *file = open_slot(dir, record, "rb");
         if (file) {
-            size_t n = fread(memory_slots[i].bytes, 1, SLOT_BYTES, file);
+            uint8_t bytes[GAME_SAVE_BYTES];
+            size_t n = fread(bytes, 1, sizeof bytes, file);
             int extra = fgetc(file);
             int failed = ferror(file);
             fclose(file);
-            if (n != SLOT_BYTES || extra != EOF || failed) {
+            if (extra != EOF || failed || !game_saves_import(game, record, bytes, n)) {
                 fputs("invalid imported save payload\n", stderr);
                 exit(2);
             }
-            memory_slots[i].present = true;
         }
     }
-    const resource_save_storage storage = {memory_slots, load_slot, store_slot};
-    resource_set_save_storage(&storage);
 }
 
 static void close_memory_saves(void)
 {
     printf("{\"event\":\"material_proof\",\"boards\":%u,\"beam_reads\":%u}\n",
            beam_boards_checked, beam_reads_checked);
-    for (unsigned i = 0; i < 2; ++i) {
-        if (!memory_slots[i].stored)
+    const struct game_session *game = game_active_session();
+    for (unsigned record = GAME_SAVE_ACTIVE; record <= GAME_SAVE_TRANSFER; ++record) {
+        uint8_t bytes[GAME_SAVE_BYTES];
+        if (!game_saves_export(game, record, bytes, sizeof bytes))
             continue;
-        FILE *file = open_slot(memory_save_dir, i + 61, "wb");
+        FILE *file = open_slot(memory_save_dir, record, "wb");
         if (!file)
             exit(2);
-        size_t n = fwrite(memory_slots[i].bytes, 1, SLOT_BYTES, file);
+        size_t n = fwrite(bytes, 1, sizeof bytes, file);
         int closed = fclose(file);
-        if (n != SLOT_BYTES || closed != 0)
+        if (n != sizeof bytes || closed != 0)
             exit(2);
     }
 }
@@ -118,7 +93,7 @@ void raycast_verify_sample(const struct beam_plane *beam, int x, int y, int hit)
     int material = beam_plane_read(beam, x, y);
     if (material != hit) {
         fprintf(stderr, "beam material at tick %lu (%d,%d): plane %d, original picture path %d\n",
-                (unsigned long)timer_ticks, x, y, material, hit);
+                (unsigned long)game_active_session()->clock.ticks, x, y, material, hit);
         exit(3);
     }
     ++beam_reads_checked;
@@ -132,10 +107,10 @@ void raycast_verify_board(const struct beam_plane *beam)
         int y = BEAM_BOARD_TOP + row;
         for (int col = 0; col < BEAM_BOARD_WIDTH; ++col) {
             int x = BEAM_BOARD_LEFT + col;
-            int expected = beam_material_from_index(g3924[y + 184][x]);
+            int expected = beam_material_from_index(game_active_session()->surface.rows[y + 184][x]);
             if (beam->cells[row][col] != expected) {
                 fprintf(stderr, "board material at tick %lu node %d (%d,%d): plane %u, picture %d\n",
-                        (unsigned long)timer_ticks, campaign_round_node_cursor, x, y,
+                        (unsigned long)game_active_session()->clock.ticks, game_active_session()->campaign.node, x, y,
                         (unsigned)beam->cells[row][col], expected);
                 exit(3);
             }
@@ -167,15 +142,15 @@ static void observe(const char *event, unsigned value, int picture)
            "\"node\":%d,\"slot\":%d,\"x\":%d,\"y\":%d,"
            "\"energy\":%d,\"tool\":%d,\"sound_pending\":%d,"
            "\"random_state\":%lu,\"artifacts\":[%u,%u,%u,%u,%u,%u]",
-           event, value, (unsigned long)timer_ticks,
-           campaign_round_node_cursor, current_slot, cursor_x, cursor_y,
-           energy_meter, gb7e, sound_request_count, (unsigned long)observed_random_state,
-           b437a[0], b437a[1], b437a[2], b437a[3], b437a[4], b437a[5]);
+           event, value, (unsigned long)game_active_session()->clock.ticks,
+           game_active_session()->campaign.node, game_active_session()->slots.selected, game_active_session()->player.x, game_active_session()->player.y,
+           game_active_session()->hud.energy, game_active_session()->hud.tab, game_active_session()->sound.suspended_requests, (unsigned long)observed_random_state,
+           game_active_session()->board.layout.artifact_boards[0], game_active_session()->board.layout.artifact_boards[1], game_active_session()->board.layout.artifact_boards[2], game_active_session()->board.layout.artifact_boards[3], game_active_session()->board.layout.artifact_boards[4], game_active_session()->board.layout.artifact_boards[5]);
     if (picture) {
         char visible[65], rows[65], dac[65];
-        sha256_hex(visible_at_irq ? visible_at_irq : gfx_vram, sizeof gfx_vram, visible);
-        sha256_hex(rows_at_irq ? rows_at_irq : g3924[184], 320 * 200, rows);
-        sha256_hex(gfx_dac, sizeof gfx_dac, dac);
+        sha256_hex(visible_at_irq ? visible_at_irq : game_active_session()->surface.visible, sizeof game_active_session()->surface.visible, visible);
+        sha256_hex(rows_at_irq ? rows_at_irq : game_active_session()->surface.rows[184], 320 * 200, rows);
+        sha256_hex(game_active_session()->surface.palette, sizeof game_active_session()->surface.palette, dac);
         printf(",\"visible\":\"%s\",\"rows\":\"%s\",\"dac\":\"%s\"", visible, rows, dac);
     }
     puts("}");
@@ -183,15 +158,15 @@ static void observe(const char *event, unsigned value, int picture)
 
 static void advance_to(unsigned tick)
 {
-    if (timer_ticks > tick) {
-        fprintf(stderr, "clock boundary is in the past: %lu > %u\n", (unsigned long)timer_ticks, tick);
+    if (game_active_session()->clock.ticks > tick) {
+        fprintf(stderr, "clock boundary is in the past: %lu > %u\n", (unsigned long)game_active_session()->clock.ticks, tick);
         exit(3);
     }
-    while (timer_ticks < tick) {
+    while (game_active_session()->clock.ticks < tick) {
         timer_service_tick();
         if (watching_cue && !sound_cue_pending()) {
             watching_cue = false;
-            cue_completed = timer_ticks;
+            cue_completed = game_active_session()->clock.ticks;
         }
     }
 }
@@ -218,12 +193,12 @@ static void scan_during_box(unsigned value)
                 clock_cursor, (unsigned)di);
         exit(3);
     }
-    uint8_t visible[sizeof gfx_vram];
-    memcpy(visible, gfx_vram, sizeof visible);
+    uint8_t visible[sizeof game_active_session()->surface.visible];
+    memcpy(visible, game_active_session()->surface.visible, sizeof visible);
     for (int r = 0; r < full_rows + (partial != 0); ++r) {
         int y = copying_box.y + r;
         int copied = r < full_rows ? copying_box.w : partial;
-        memcpy(visible + y * GFX_VRAM_W + copying_box.x, g3924[y] + copying_box.x, (size_t)copied);
+        memcpy(visible + y * GFX_VRAM_W + copying_box.x, game_active_session()->surface.rows[y] + copying_box.x, (size_t)copied);
     }
     visible_at_irq = visible;
     scan(value & 0xffu, (value >> 8) & 0xffu);
@@ -298,9 +273,9 @@ void route_board_probe(bool vertical, const uint8_t *start, unsigned count)
     const char *kind = vertical ? "board_vertical" : "board_horizontal";
     clock_point(kind);
     unsigned stride = vertical ? 38 : 1;
-    unsigned offset = (unsigned)((uintptr_t)start - (uintptr_t)g43b4);
+    unsigned offset = (unsigned)((uintptr_t)start - (uintptr_t)game_active_session()->board.layout.rooms);
     printf("{\"event\":\"%s\",\"tick\":%lu,\"offset\":%u,\"stride\":%u,\"samples\":\"",
-           kind, (unsigned long)timer_ticks, offset, stride);
+           kind, (unsigned long)game_active_session()->clock.ticks, offset, stride);
     for (unsigned i = 0; i < count; ++i)
         printf("%02x", (unsigned)start[i * stride]);
     puts("\"}");
@@ -309,13 +284,13 @@ void route_board_probe(bool vertical, const uint8_t *start, unsigned count)
 static void clock_cue_wait(void)
 {
     watching_cue = sound_cue_pending();
-    cue_completed = timer_ticks;
+    cue_completed = game_active_session()->clock.ticks;
     clock_point("sound_done");
     if (watching_cue) {
         fputs("core cue still pending at DOS completion\n", stderr);
         exit(3);
     }
-    expect_value("sound_done", cue_completed, timer_ticks);
+    expect_value("sound_done", cue_completed, game_active_session()->clock.ticks);
     observe("sound_done", 0, 0);
 }
 
@@ -363,7 +338,7 @@ static void clock_host_wait(void *context, const struct game_wait_request *reque
     case GAME_WAIT_DEADLINE: {
         dos_ulong expected = request->tick < request->target ? request->target : request->tick;
         clock_point(wait_done);
-        expect_value(wait_done, expected, timer_ticks);
+        expect_value(wait_done, expected, game_active_session()->clock.ticks);
         break;
     }
     case GAME_WAIT_CUE:
@@ -376,6 +351,8 @@ static void clock_host_wait(void *context, const struct game_wait_request *reque
         expect_value("load_done", request->size, clock_point("load_done"));
         break;
     case GAME_WAIT_ACTION:
+    case GAME_WAIT_POLL:
+    case GAME_WAIT_ACTION_OR_DEADLINE:
         break; /* The read wrapper already delivered the recorded BIOS key. */
     }
 }
@@ -387,12 +364,12 @@ dos_int __wrap_timer_deadline_reached(void)
     const char *next = next_boundary();
     if (strcmp(next, "deadline_due") == 0 || strcmp(next, "end") == 0) {
         clock_point("deadline_due");
-        expect_value("deadline_due", gc0d0, timer_ticks);
+        expect_value("deadline_due", game_active_session()->clock.deadline, game_active_session()->clock.ticks);
     } else if (++idle_polls > 1024) {
         fprintf(stderr, "clock poll stalled before DOS boundary %s\n", next);
         exit(3);
     }
-    return timer_ticks >= gc0d0;
+    return game_active_session()->clock.ticks >= game_active_session()->clock.deadline;
 }
 
 dos_ulong __wrap_timer_poll_until(dos_ulong target)
@@ -400,7 +377,7 @@ dos_ulong __wrap_timer_poll_until(dos_ulong target)
     if (!clock_samples)
         return __real_timer_poll_until(target);
     expect_value("intro_due", target, clock_point("intro_due"));
-    return timer_ticks;
+    return game_active_session()->clock.ticks;
 }
 
 bool __wrap_input_action_held(game_action action)
@@ -474,7 +451,7 @@ void __wrap_gfx_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int f
 {
     const struct clock_sample *sample = pending_draw_irq("irq_sprite");
     struct vga_copy_clip clip;
-    if (!sample || flip || !vga_copy_rect_clip(x, y, bitmap, flip, g94, g96, g98, g9a, &clip)) {
+    if (!sample || flip || !vga_copy_rect_clip(x, y, bitmap, flip, game_active_session()->surface.clip_top, game_active_session()->surface.clip_bottom, game_active_session()->surface.clip_left_pair, game_active_session()->surface.clip_right_pair, &clip)) {
         __real_gfx_copy_rect(x, y, bitmap, flip);
         return;
     }
@@ -491,11 +468,11 @@ void __wrap_gfx_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int f
         return;
     }
     uint8_t rows[320 * 200];
-    memcpy(rows, g3924[184], sizeof rows);
+    memcpy(rows, game_active_session()->surface.rows[184], sizeof rows);
     __real_gfx_copy_rect(x, y, bitmap, flip);
     for (int yv = clip.yv; yv <= row; ++yv) {
         int copied = yv < row ? width : col - start;
-        memcpy(rows + (yv - 184) * 320 + start, g3924[yv] + start, (size_t)copied);
+        memcpy(rows + (yv - 184) * 320 + start, game_active_session()->surface.rows[yv] + start, (size_t)copied);
     }
     rows_at_irq = rows;
     consume_draw_irq(sample);
@@ -508,9 +485,9 @@ void __wrap_video_load_palette(const uint8_t *palette)
     if (clock_samples)
         clock_point("palette");
     __real_video_load_palette(palette);
-    sha256_hex(gfx_dac, sizeof gfx_dac, dac);
+    sha256_hex(game_active_session()->surface.palette, sizeof game_active_session()->surface.palette, dac);
     printf("{\"event\":\"palette\",\"tick\":%lu,\"dac\":\"%s\"}\n",
-           (unsigned long)timer_ticks, dac);
+           (unsigned long)game_active_session()->clock.ticks, dac);
 }
 
 dos_int __wrap_keyboard_read_blocking_hotkeys(void)
@@ -550,8 +527,9 @@ uint16_t __wrap_game_random_next(struct game_random *random)
     return value;
 }
 
-static void observe_sound_request(dos_int cue)
+static void observe_sound_request(void *context, int16_t cue)
 {
+    (void)context;
     observe("sound", (unsigned)cue, 0);
 }
 
@@ -559,8 +537,8 @@ static void observe_ray(int16_t x, int16_t y, uint8_t index, uint8_t hit)
 {
     printf("{\"event\":\"ray_pixel\",\"tick\":%lu,\"ray_x\":%d,\"ray_y\":%d,\"value\":%u}\n"
            "{\"event\":\"ray_hit\",\"tick\":%lu,\"ray_x\":%d,\"ray_y\":%d,\"value\":%u}\n",
-           (unsigned long)timer_ticks, x, y, (unsigned)index,
-           (unsigned long)timer_ticks, x, y, (unsigned)hit);
+           (unsigned long)game_active_session()->clock.ticks, x, y, (unsigned)index,
+           (unsigned long)game_active_session()->clock.ticks, x, y, (unsigned)hit);
 }
 
 void __wrap_slot_table_save(void)
@@ -581,11 +559,11 @@ static void read_tape(void)
 
 static void tick(void)
 {
-    while (have_input && next_tick <= timer_ticks) {
+    while (have_input && next_tick <= game_active_session()->clock.ticks) {
         scan(next_scan, next_ascii);
         read_tape();
     }
-    if (timer_ticks >= end_tick) {
+    if (game_active_session()->clock.ticks >= end_tick) {
         observe("limit", 0, 0);
         fclose(tape);
         close_memory_saves();
@@ -647,7 +625,7 @@ int main(int argc, char **argv)
     resource_set_asset_dir(argv[1]);
     resource_set_save_dir(argv[2]);
     timer_service_set_manual(true);
-    sound_set_request_observer(observe_sound_request);
+    sound_set_cue_sink(observe_sound_request, NULL);
     raycast_set_sample_observer(observe_ray);
     input_set_drain_observer(observe_drain);
     game_main();

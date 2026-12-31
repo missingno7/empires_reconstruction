@@ -7,21 +7,22 @@
    written as the assignment inside the call argument. */
 dos_int anim_frame_advance(struct round_trial *trial, dos_int n, dos_int pieces)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     trial->attempts++;
     if (n + 9 != trial->winning_panel) {
         roundend_wait();
         if (trial->attempts == 1) {
             resource_load_record(round_scripts[trial->script_index].message_record_offset + 0x1023);
-            hud_prompt_message_run((dos_char *)(ui_gfx_blob + 2), pieces);
+            hud_prompt_message_run((dos_char *)(game_active_session()->archive.record + 2), pieces);
             return 0;
         } else {
             dialog_energy_lost_show();
-            energy_set(slot_table[current_slot].state = 4);
+            energy_set(slots->active[slots->selected].state = 4);
             return -1;
         }
     }
     if (trial->attempts == 1) {
-        energy_adjust(slot_table[current_slot].state = 4);
+        energy_adjust(slots->active[slots->selected].state = 4);
     }
     const struct score_position dest = score_position_get(trial->marker_panel);
     const struct score_position source = score_position_get(trial->winning_panel);

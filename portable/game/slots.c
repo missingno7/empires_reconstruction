@@ -8,17 +8,18 @@
 /* ---- F_A09D (original code at 0xA09D) ---- */
 dos_int slot_menu_draw_header(void)
 {
+    struct archive_state *archive = &game_active_session()->archive;
     dos_int i;
 
-    resource_load_record_into(61, (uint8_t *)slot_table);
-    resource_load_record_into(62, (uint8_t *)slot_transfer_table);
+    resource_load_record_into(61, (uint8_t *)game_active_session()->slots.active);
+    resource_load_record_into(62, (uint8_t *)game_active_session()->slots.transfer);
     resource_load_record(60);
     for (i = 0; i < 3; i++)
-        gfx_blit_bitmap(i * 18, 400, (const uint8_t *)(ui_gfx_shadow_a + ((dos_int *)ui_gfx_shadow_a)[i] + 2));
+        gfx_blit_bitmap(i * 18, 400, (const uint8_t *)(archive->decoded + ((dos_int *)archive->decoded)[i] + 2));
     resource_load_record(59);
-    gfx_blit_bitmap(0, 440, ui_gfx_shadow_a);
+    gfx_blit_bitmap(0, 440, archive->decoded);
     resource_load_record(58);
-    gfx_blit_bitmap(0, 457, ui_gfx_shadow_a);
+    gfx_blit_bitmap(0, 457, archive->decoded);
     resource_load_record(57);
     return 0;   /* PORT: value unused (K&R implicit int) */
 }
@@ -47,8 +48,8 @@ dos_int slot_menu_draw_header(void)
 
 void slot_table_save(void)
 {
-    resource_file_write_record(0x3d, slot_table);   /* PORT: overlay-file persistence, resource.h */
-    resource_file_write_record(0x3e, slot_transfer_table);
+    resource_file_write_record(0x3d, game_active_session()->slots.active);   /* PORT: overlay-file persistence, resource.h */
+    resource_file_write_record(0x3e, game_active_session()->slots.transfer);
 }
 
 /* ---- F_A15E (original code at 0xA15E) ---- */
@@ -80,7 +81,7 @@ dos_int slot_find_free(void)
     dos_int i;
 
     for (i = 0; i < 10; i++)
-        if (slot_table[i].text[0] == 0)
+        if (game_active_session()->slots.active[i].text[0] == 0)
             return i;
     return 10;
 }
@@ -88,8 +89,9 @@ dos_int slot_find_free(void)
 /* ---- F_A24E (original code at 0xA24E) ---- */
 void slot_delete(dos_int at)
 {
+    struct slot_state *slots = &game_active_session()->slots;
     dos_int i;
     for (i = at + 1; i < 10; i++)
-        slot_table[i - 1] = slot_table[i];
-    gc563 = 0;
+        slots->active[i - 1] = slots->active[i];
+    slots->active[9].text[0] = 0;
 }

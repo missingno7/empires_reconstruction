@@ -4,6 +4,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <process.h>
 #include <stdlib.h>
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -57,7 +58,7 @@ void sync_cond_broadcast(sync_cond *c) { WakeAllConditionVariable((CONDITION_VAR
 
 struct thread_start { sync_thread_fn fn; void *arg; };
 
-static DWORD WINAPI thread_trampoline(LPVOID p)
+static unsigned __stdcall thread_trampoline(void *p)
 {
     struct thread_start s = *(struct thread_start *)p;
     free(p);
@@ -68,9 +69,11 @@ static DWORD WINAPI thread_trampoline(LPVOID p)
 bool sync_thread_start(sync_thread *t, sync_thread_fn fn, void *arg)
 {
     struct thread_start *s = (struct thread_start *)malloc(sizeof *s);
+    if (!s)
+        return false;
     s->fn = fn;
     s->arg = arg;
-    HANDLE h = CreateThread(NULL, 0, thread_trampoline, s, 0, NULL);
+    HANDLE h = (HANDLE)_beginthreadex(NULL, 0, thread_trampoline, s, 0, NULL);
     if (!h) {
         free(s);
         t->impl = NULL;
@@ -78,6 +81,12 @@ bool sync_thread_start(sync_thread *t, sync_thread_fn fn, void *arg)
     }
     t->impl = h;
     return true;
+}
+
+_Noreturn void sync_thread_end(void)
+{
+    _endthreadex(0);
+    abort();
 }
 
 void sync_thread_join(sync_thread *t)

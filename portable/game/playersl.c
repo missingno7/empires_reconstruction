@@ -45,7 +45,7 @@ void player_select_restart_confirm(void)
     si = dialog_run(&dialog_select_restart_confirm);
     if (si == 1) {
         slot_table_save();
-        sound_enabled = music_enabled = 0;
+        game_active_session()->sound.effects_enabled = game_active_session()->sound.music_enabled = 0;
         sound_stop_reset();
         sound_voices_reset();
         game_abort(GAME_EXIT);
@@ -56,7 +56,7 @@ void player_select_restart_confirm(void)
 
 
 /* ---- F_CE68 (original code at 0xCE68) ---- */
-void player_select_mark(dos_int i) { if (i != -1) { gc5b0++; slot_table[current_slot].flags |= (dos_char)(gc5b2[i] = 1 << i); } }
+void player_select_mark(dos_int i) { if (i != -1) { game_active_session()->campaign.portraits_used++; game_active_session()->slots.active[game_active_session()->slots.selected].flags |= (dos_char)(game_active_session()->campaign.used_portraits[i] = 1 << i); } }
 
 
 /* ---- F_CE9E (original code at 0xCE9E) ---- */
@@ -69,7 +69,7 @@ dos_int player_select_draw_portraits(void)
         x = g22e0[i];
         y = g22e8[i];
         gfx_wipe_rect(x, y, 42, 32, i * 42, 400);
-        gfx_copy_rect(x, y, ui_gfx_shadow_a, 0);
+        gfx_copy_rect(x, y, game_active_session()->archive.decoded, 0);
         gfx_wipe_rect(x, y, 42, 32, i * 42, 432);
         gfx_wipe_rect(i * 42, 400, 42, 32, x, y);
     }
@@ -80,25 +80,27 @@ dos_int player_select_draw_portraits(void)
 /* ---- F_CF3C (original code at 0xCF3C) ---- */
 dos_int player_select_draw_screen(void)
 {
+    struct surface_state *surface = &game_active_session()->surface;
+    struct archive_state *archive = &game_active_session()->archive;
     dos_int i, n;
 
-    g96 = 400;
+    surface->clip_bottom = 400;
     resource_load_record(26);
-    gfx_blit_bitmap(0, 212, ui_gfx_shadow_a);
+    gfx_blit_bitmap(0, 212, archive->decoded);
     gfx_wipe_rect(0, 200, 320, 200, 0, 0);
     resource_load_record(27);
-    g94 = 0;
-    gfx_copy_rect(46, 12, ui_gfx_shadow_a, 0);
-    gfx_copy_rect(262, 12, ui_gfx_shadow_a, 0);
-    g94 = 16;
+    surface->clip_top = 0;
+    gfx_copy_rect(46, 12, archive->decoded, 0);
+    gfx_copy_rect(262, 12, archive->decoded, 0);
+    surface->clip_top = 16;
     resource_load_record(28);
-    g98 = 3;
-    g9a = 156;
-    gfx_copy_rect(6, 17, ui_gfx_shadow_a, 0);
-    g98 = 4;
-    g9a = 155;
+    surface->clip_left_pair = 3;
+    surface->clip_right_pair = 156;
+    gfx_copy_rect(6, 17, archive->decoded, 0);
+    surface->clip_left_pair = 4;
+    surface->clip_right_pair = 155;
     for (i = 0; i < 4; i++) {
-        if (gc5b2[i])
+        if (game_active_session()->campaign.used_portraits[i])
             n = 1;
         else
             n = 0;
@@ -106,7 +108,7 @@ dos_int player_select_draw_screen(void)
         n += i;
         n += 3;
         resource_load_record(n + 26);
-        gfx_copy_rect(g22e0[i], g22e8[i], ui_gfx_shadow_a, 0);
+        gfx_copy_rect(g22e0[i], g22e8[i], archive->decoded, 0);
     }
     resource_load_record(37);
     gfx_color_select(0);
@@ -122,23 +124,23 @@ void player_select_load_flags(void)
 {
     dos_int flags, i;
     flags = slot_flags_get();
-    gc5b2[0] = flags & 1;
-    gc5b2[1] = flags & 2;
-    gc5b2[2] = flags & 4;
-    gc5b2[3] = flags & 8;
+    game_active_session()->campaign.used_portraits[0] = flags & 1;
+    game_active_session()->campaign.used_portraits[1] = flags & 2;
+    game_active_session()->campaign.used_portraits[2] = flags & 4;
+    game_active_session()->campaign.used_portraits[3] = flags & 8;
     i = 0;
-    gc5b0 = i;
+    game_active_session()->campaign.portraits_used = i;
     for (; i < 4; i++)
-        if (gc5b2[i]) gc5b0++;
+        if (game_active_session()->campaign.used_portraits[i]) game_active_session()->campaign.portraits_used++;
 }
 
 
 /* ---- F_D0D1 (original code at 0xD0D1) ---- */
-void player_select_clear_highlight(void) { dos_int x, y; x = g22e0[player_select_index]; y = g22e8[player_select_index]; gfx_wipe_rect(player_select_index * 42, 400, 42, 32, x, y); gfx_box(x, y, 42, 32); }
+void player_select_clear_highlight(void) { dos_int x, y; x = g22e0[game_active_session()->campaign.portrait]; y = g22e8[game_active_session()->campaign.portrait]; gfx_wipe_rect(game_active_session()->campaign.portrait * 42, 400, 42, 32, x, y); gfx_box(x, y, 42, 32); }
 
 
 /* ---- F_D117 (original code at 0xD117) ---- */
-void player_select_draw_highlight(void) { dos_int x, y; x = g22e0[player_select_index]; y = g22e8[player_select_index]; gfx_wipe_rect(player_select_index * 42, 432, 42, 32, x, y); gfx_box(x, y, 42, 32); }
+void player_select_draw_highlight(void) { dos_int x, y; x = g22e0[game_active_session()->campaign.portrait]; y = g22e8[game_active_session()->campaign.portrait]; gfx_wipe_rect(game_active_session()->campaign.portrait * 42, 432, 42, 32, x, y); gfx_box(x, y, 42, 32); }
 
 
 /* ---- F_D15D (original code at 0xD15D) ---- */
@@ -157,13 +159,13 @@ dos_int player_select_choose_slot(void)
             /* fallthrough */
         case 0x148:
         case 0x14b:
-            i = player_select_index;
+            i = game_active_session()->campaign.portrait;
             do {
                 i = g22b2[i * 4 + d];
-            } while (gc5b2[i]);
-            if (i != player_select_index) {
+            } while (game_active_session()->campaign.used_portraits[i]);
+            if (i != game_active_session()->campaign.portrait) {
                 player_select_clear_highlight();
-                player_select_index = i;
+                game_active_session()->campaign.portrait = i;
                 player_select_draw_highlight();
             }
             break;
@@ -208,21 +210,21 @@ dos_int player_select_run(dos_int a)
     player_select_load_flags();
     resource_record_cache_reset(49);
     player_select_mark(a);
-    if (gc5b0 == 4)
+    if (game_active_session()->campaign.portraits_used == 4)
         gfx_present_sync_begin();
     player_select_draw_screen();
     menu_list_source_set_players();
-    snd_flag2 = 1;
+    game_active_session()->sound.repeat_flag = 1;
     sound_request_count_dec();
     gfx_wipe_rect(0, 0, 320, 16, 0, 200);
     gfx_color_select(0);
     gfx_clear_rect(0, 0x184, 320, 12);
-    slot_table[current_slot].resume_round = 0;
+    game_active_session()->slots.active[game_active_session()->slots.selected].resume_round = 0;
     keyboard_chain_enable();
-    if (gc5b0 != 4) {
+    if (game_active_session()->campaign.portraits_used != 4) {
         hud_prompt_select_draw(g22d2);
-        for (player_select_index = 0; player_select_index < 4; player_select_index++) {
-            if (!gc5b2[player_select_index])
+        for (game_active_session()->campaign.portrait = 0; game_active_session()->campaign.portrait < 4; game_active_session()->campaign.portrait++) {
+            if (!game_active_session()->campaign.used_portraits[game_active_session()->campaign.portrait])
                 break;
         }
         player_select_choose_slot();
@@ -230,12 +232,12 @@ dos_int player_select_run(dos_int a)
         hud_panel_clear();
         gfx_present_sync_wait();
         player_select_close_wipe();
-        player_select_index = 4;
+        game_active_session()->campaign.portrait = 4;
     }
     menu_list_source_set_default();
     if (!s)
         keyboard_chain_disable();
-    snd_flag2 = 0;
+    game_active_session()->sound.repeat_flag = 0;
     sound_voices_reset();
-    return player_select_index;
+    return game_active_session()->campaign.portrait;
 }

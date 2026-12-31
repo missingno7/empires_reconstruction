@@ -1,13 +1,13 @@
 /* test_gfx_tween.c -- frame interpolation (portable/gfx/gfx_tween.c):
  * capture of tagged blits, publish, and composition at intermediate
  * alphas, on a gfx_framebuffer_init(display_mode=5) framebuffer. */
+#include "game_session.h"
 #include "gfx.h"
 #include "gfx_tween.h"
 
 #include <stdio.h>
 #include <string.h>
 
-extern dos_char display_mode;
 
 static int s_failures;
 #define CHECK(cond) \
@@ -29,13 +29,13 @@ static void make_bitmap(uint8_t marker)
 
 static void setup(void)
 {
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 7, (size_t)gfx_row_bytes() * GFX_ROWS);   /* background 7 */
-    memset(gfx_vram, 7, sizeof gfx_vram);
-    g94 = 0; g96 = 199; g98 = 0; g9a = 159;
-    gbc = 1;
-    rect_queue_write_ptr = s_rectq;
+    memset(game_active_session()->surface.visible, 7, sizeof game_active_session()->surface.visible);
+    game_active_session()->surface.clip_top = 0; game_active_session()->surface.clip_bottom = 199; game_active_session()->surface.clip_left_pair = 0; game_active_session()->surface.clip_right_pair = 159;
+    game_active_session()->surface.queue_dirty = 1;
+    game_active_session()->surface.dirty_next = s_rectq;
     gfx_tween_set_enabled(true);
 }
 
@@ -48,11 +48,11 @@ static void teardown(void)
 /* Draw the tagged sprite at (x, y), present it, publish the frame. */
 static void frame(int tag, dos_int x, dos_int y, double now_ms, double deadline_ms)
 {
-    gfx_tween_tag = tag;
+    game_active_session()->surface.tween_tag = tag;
     gfx_copy_rect(x, y, s_bitmap, 0);
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
     gfx_box(0, 0, 320, 200);
-    gfx_tween_frame_publish(now_ms, deadline_ms, gfx_vram_generation);
+    gfx_tween_frame_publish(now_ms, deadline_ms, game_active_session()->surface.generation);
 }
 
 static void erase(dos_int x, dos_int y)
@@ -60,7 +60,7 @@ static void erase(dos_int x, dos_int y)
     /* the game restores the background under the old sprite each frame */
     gfx_color_select(0);
     for (int r = 0; r < 2; r++)
-        memset(g3924[y + r] + x, 7, 4);
+        memset(game_active_session()->surface.rows[y + r] + x, 7, 4);
 }
 
 static int count_marker(const uint8_t *frame, uint8_t marker, int *min_x, int *min_y)
@@ -89,7 +89,7 @@ static void test_interpolates_between_frames(void)
     frame(GFX_TWEEN_TAG_PLAYER, 30, 40, 1100.0, 1200.0);
 
     /* alpha 0.5 -> (20, 30) */
-    CHECK(gfx_tween_compose(out, 1150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 1150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8);
     CHECK(mx == 20 && my == 30);
@@ -97,18 +97,18 @@ static void test_interpolates_between_frames(void)
     CHECK(out[40 * 320 + 30] == 7 || (mx == 30));
 
     /* alpha 0 -> previous position */
-    CHECK(gfx_tween_compose(out, 1100.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 1100.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 10 && my == 20);
 
     /* alpha 1 -> the frame exactly as presented */
-    CHECK(gfx_tween_compose(out, 1200.0, gfx_vram_generation));
-    CHECK(memcmp(out, gfx_vram, sizeof out) == 0);
+    CHECK(gfx_tween_compose(out, 1200.0, game_active_session()->surface.generation));
+    CHECK(memcmp(out, game_active_session()->surface.visible, sizeof out) == 0);
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 30 && my == 40);
 
     /* odd x rounds down to the packed pair, like the driver */
-    CHECK(gfx_tween_compose(out, 1125.0, gfx_vram_generation));   /* alpha .25 -> x=15 -> col 14, y=25 */
+    CHECK(gfx_tween_compose(out, 1125.0, game_active_session()->surface.generation));   /* alpha .25 -> x=15 -> col 14, y=25 */
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 14 && my == 25);
     teardown();
@@ -123,17 +123,17 @@ static void test_teleport_and_unmatched_draw_at_current(void)
     frame(GFX_TWEEN_TAG_PLAYER, 10, 20, 0.0, 100.0);
     erase(10, 20);
     frame(GFX_TWEEN_TAG_PLAYER, 200, 20, 100.0, 200.0);      /* 190 px jump: teleport */
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 200 && my == 20);
 
     /* a tag with no counterpart in the previous frame draws where it is */
     erase(200, 20);
-    gfx_tween_tag = GFX_TWEEN_TAG_ACTOR(3);
+    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_ACTOR(3);
     gfx_copy_rect(100, 100, s_bitmap, 0);
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
     frame(GFX_TWEEN_TAG_PLAYER, 210, 20, 200.0, 300.0);
-    CHECK(gfx_tween_compose(out, 250.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 250.0, game_active_session()->surface.generation));
     CHECK(out[100 * 320 + 100] == 0x42 && out[101 * 320 + 103] == 0x42);
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 16);
@@ -150,11 +150,11 @@ static void test_live_present_falls_back(void)
     frame(GFX_TWEEN_TAG_PLAYER, 20, 20, 100.0, 200.0);
     /* an unrelated present (a dialog) after the publish: held briefly, then live */
     gfx_box(0, 0, 320, 200);
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));      /* within the hold window */
-    CHECK(!gfx_tween_compose(out, 250.0, gfx_vram_generation));     /* gave up: show live VRAM */
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));      /* within the hold window */
+    CHECK(!gfx_tween_compose(out, 250.0, game_active_session()->surface.generation));     /* gave up: show live VRAM */
     /* a new publish re-arms it */
     frame(GFX_TWEEN_TAG_PLAYER, 30, 20, 300.0, 400.0);
-    CHECK(gfx_tween_compose(out, 350.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 350.0, game_active_session()->surface.generation));
     teardown();
 }
 
@@ -168,7 +168,7 @@ static void test_platform_tag_interpolates_between_frames(void)
     frame(GFX_TWEEN_TAG_PLATFORM(4), 100, 60, 0.0, 100.0);
     erase(100, 60);
     frame(GFX_TWEEN_TAG_PLATFORM(4), 108, 60, 100.0, 200.0);
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x43, &mx, &my);
     CHECK(n == 8 && mx == 104 && my == 60);
     teardown();
@@ -184,7 +184,7 @@ static void test_platform_tag_interpolates_vertically(void)
     frame(GFX_TWEEN_TAG_PLATFORM(5), 100, 60, 0.0, 100.0);
     erase(100, 60);
     frame(GFX_TWEEN_TAG_PLATFORM(5), 100, 68, 100.0, 200.0);
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x45, &mx, &my);
     CHECK(n == 8 && mx == 100 && my == 64);
     teardown();
@@ -208,14 +208,14 @@ static void test_presenter_resume_after_live_mode(void)
     /* The first fresh frame establishes a new base. */
     erase(30, 20);
     frame(GFX_TWEEN_TAG_PLAYER, 50, 20, 200.0, 300.0);
-    CHECK(gfx_tween_compose(out, 250.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 250.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 50 && my == 20);
 
     /* The following fresh pair must interpolate normally again. */
     erase(50, 20);
     frame(GFX_TWEEN_TAG_PLAYER, 70, 20, 300.0, 400.0);
-    CHECK(gfx_tween_compose(out, 350.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 350.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 60 && my == 20);
     teardown();
@@ -234,10 +234,10 @@ static void test_scene_reset_drops_previous_room_history(void)
     /* The first frame of the new room has the same logical actor tag at a
      * different location.  It must be a new base, not a continuation of the
      * old room's actor history. */
-    memset(g3924[20], 7, 320 * 2);
-    memset(gfx_vram, 7, sizeof gfx_vram);
+    memset(game_active_session()->surface.rows[20], 7, 320 * 2);
+    memset(game_active_session()->surface.visible, 7, sizeof game_active_session()->surface.visible);
     frame(GFX_TWEEN_TAG_ACTOR(2), 100, 20, 100.0, 200.0);
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x44, &mx, &my);
     CHECK(n == 8 && mx == 100 && my == 20);
     teardown();
@@ -252,20 +252,20 @@ static void test_disabled_and_untagged_capture_nothing(void)
     /* untagged draws are background: never moved */
     gfx_copy_rect(10, 20, s_bitmap, 0);
     gfx_box(0, 0, 320, 200);
-    gfx_tween_frame_publish(0.0, 100.0, gfx_vram_generation);
+    gfx_tween_frame_publish(0.0, 100.0, game_active_session()->surface.generation);
     gfx_copy_rect(30, 20, s_bitmap, 0);
     gfx_box(0, 0, 320, 200);
-    gfx_tween_frame_publish(100.0, 200.0, gfx_vram_generation);
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    gfx_tween_frame_publish(100.0, 200.0, game_active_session()->surface.generation);
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 16 && mx == 10);
-    CHECK(memcmp(out, gfx_vram, sizeof out) == 0);
+    CHECK(memcmp(out, game_active_session()->surface.visible, sizeof out) == 0);
 
     gfx_tween_set_enabled(false);
-    CHECK(!gfx_tween_compose(out, 150.0, gfx_vram_generation));
-    gfx_tween_tag = GFX_TWEEN_TAG_PLAYER;
+    CHECK(!gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
+    game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_PLAYER;
     gfx_copy_rect(50, 20, s_bitmap, 0);          /* must not touch anything while disabled */
-    gfx_tween_tag = 0;
+    game_active_session()->surface.tween_tag = 0;
     gfx_framebuffer_shutdown();
 }
 
@@ -285,22 +285,22 @@ static void test_edge_clipping_matches_game(void)
         for (size_t xi = 0; xi < sizeof xs / sizeof xs[0]; xi++)
             for (size_t yi = 0; yi < sizeof ys / sizeof ys[0]; yi++) {
                 setup();
-                g94 = 16; g96 = 159; g98 = 4; g9a = 155;
+                game_active_session()->surface.clip_top = 16; game_active_session()->surface.clip_bottom = 159; game_active_session()->surface.clip_left_pair = 4; game_active_session()->surface.clip_right_pair = 155;
                 memset(s_big, 0, sizeof s_big);
                 s_big[0x11] = 0x42; s_big[0x12] = 0x43;
                 s_big[0x20] = 16; s_big[0x21] = 48;
                 for (int i = 0; i < 16 * 48; i++) s_big[0x22 + i] = (uint8_t)((i & 1) ? 0x12 : 0x21);
-                gfx_tween_tag = GFX_TWEEN_TAG_PLAYER;
+                game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_PLAYER;
                 gfx_copy_rect(xs[xi], ys[yi], s_big, flip);
-                gfx_tween_tag = 0;
+                game_active_session()->surface.tween_tag = 0;
                 gfx_box(0, 0, 320, 200);
-                gfx_tween_frame_publish(0.0, 100.0, gfx_vram_generation);
-                gfx_tween_tag = GFX_TWEEN_TAG_PLAYER;
+                gfx_tween_frame_publish(0.0, 100.0, game_active_session()->surface.generation);
+                game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_PLAYER;
                 gfx_copy_rect(xs[xi], ys[yi], s_big, flip);
-                gfx_tween_tag = 0;
+                game_active_session()->surface.tween_tag = 0;
                 gfx_box(0, 0, 320, 200);
-                gfx_tween_frame_publish(100.0, 200.0, gfx_vram_generation);
-                if (!gfx_tween_compose(out, 150.0, gfx_vram_generation) || memcmp(out, gfx_vram, sizeof out) != 0) {
+                gfx_tween_frame_publish(100.0, 200.0, game_active_session()->surface.generation);
+                if (!gfx_tween_compose(out, 150.0, game_active_session()->surface.generation) || memcmp(out, game_active_session()->surface.visible, sizeof out) != 0) {
                     fprintf(stderr, "edge mismatch: x=%d y=%d flip=%d\n", (int)xs[xi], (int)ys[yi], flip);
                     bad++;
                 }
@@ -322,15 +322,15 @@ static void test_event_driven_windows(void)
     erase(10, 20);
     frame(GFX_TWEEN_TAG_INTRO, 30, 20, 100.0, 300.0);        /* 200 ms window */
     gfx_box(0, 0, 320, 200);
-    gfx_tween_frame_publish(150.0, 150.0, gfx_vram_generation); /* erase event, no ops */
-    CHECK(gfx_tween_compose(out, 200.0, gfx_vram_generation));  /* alpha .5 of the sprite's own window */
+    gfx_tween_frame_publish(150.0, 150.0, game_active_session()->surface.generation); /* erase event, no ops */
+    CHECK(gfx_tween_compose(out, 200.0, game_active_session()->surface.generation));  /* alpha .5 of the sprite's own window */
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 20 && my == 20);
 
     /* next event: previous position found two publishes back */
     erase(30, 20);
     frame(GFX_TWEEN_TAG_INTRO, 50, 20, 300.0, 400.0);
-    CHECK(gfx_tween_compose(out, 350.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 350.0, game_active_session()->surface.generation));
     n = count_marker(out, 0x42, &mx, &my);
     CHECK(n == 8 && mx == 40 && my == 20);
     teardown();
@@ -345,30 +345,30 @@ static void beam_frame(int head, double t0, double t1)
     gfx_color_select(14);
     for (int age = 23; age >= 0; age--) {
         int c = head - age;
-        gfx_tween_tag = GFX_TWEEN_TAG_BEAM(age);
+        game_active_session()->surface.tween_tag = GFX_TWEEN_TAG_BEAM(age);
         gfx_set_pixel((dos_int)(100 + 2 * c), 50);
-        gfx_tween_tag = 0;
+        game_active_session()->surface.tween_tag = 0;
     }
     gfx_box(0, 0, 320, 200);
-    gfx_tween_frame_publish(t0, t1, gfx_vram_generation);
+    gfx_tween_frame_publish(t0, t1, game_active_session()->surface.generation);
 }
 static void test_beam_grows_and_shrinks(void)
 {
     uint8_t out[320 * 200];
     setup();
-    g3904[14] = 14;
+    game_active_session()->surface.vga_colors[14] = 14;
     beam_frame(23, 0.0, 100.0);                    /* pixels c = 0..23 */
-    for (int c = 0; c < 8; c++) g3924[50][100 + 2 * c] = 7;   /* game erases the tail */
+    for (int c = 0; c < 8; c++) game_active_session()->surface.rows[50][100 + 2 * c] = 7;   /* game erases the tail */
     beam_frame(31, 100.0, 200.0);                  /* pixels c = 8..31 */
-    CHECK(gfx_tween_compose(out, 150.0, gfx_vram_generation));
+    CHECK(gfx_tween_compose(out, 150.0, game_active_session()->surface.generation));
     /* visible: c = 4..27 (tail 4..7 lingering, head 28..31 not yet) */
     for (int c = 0; c < 36; c++) {
         bool on = out[50 * 320 + 100 + 2 * c] == 14;
         bool want = c >= 4 && c <= 27;
         if (on != want) { fprintf(stderr, "beam c=%d on=%d want=%d\n", c, on, want); s_failures++; }
     }
-    CHECK(gfx_tween_compose(out, 200.0, gfx_vram_generation));
-    CHECK(memcmp(out, gfx_vram, sizeof out) == 0);
+    CHECK(gfx_tween_compose(out, 200.0, game_active_session()->surface.generation));
+    CHECK(memcmp(out, game_active_session()->surface.visible, sizeof out) == 0);
     teardown();
 }
 

@@ -67,7 +67,7 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
 {
  dos_int key,quit,redraw,flash,saved_input,saved_timer,saved_mode,saved_cursor,level,stage,saved_state;
  dos_int row,col;
- quit=0;redraw=1;flash=1;stage=0;saved_state=music_track_handle;
+ quit=0;redraw=1;flash=1;stage=0;saved_state=game_active_session()->sound.track_record;
  saved_input=cur_color_index_get();saved_timer=sprite_sheet_index_get();saved_cursor=menu_list_active();saved_mode=keyboard_chain_active();
  keyboard_chain_enable();keyboard_buffer_drain();level=campaign_node_index();puzzle_display_init(puzzle);
  if(slot_is_new_game()) tutorial_hint_dialog_show(8);else tutorial_hint_dialog_show(6);
@@ -144,20 +144,21 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
 /* ---- F_90A6 (original code at 0x90A6) ---- */
 dos_int puzzle_display_init(struct puzzle_state *puzzle)
 {
+    struct archive_state *archive = &game_active_session()->archive;
     dos_int n, k;
     dos_int i, j;
 
     n = campaign_node_index();
     resource_load_record_alloc(tick_div8() * 2 + slot_is_new_game() + 4201, &puzzle->tray_art);
     resource_load_record(4159);
-    gfx_blit_bitmap(8, 16, ui_gfx_shadow_a);
+    gfx_blit_bitmap(8, 16, archive->decoded);
     gfx_wipe_rect(8, 16, 304, 144, 8, 202);
     resource_load_record(tick_div8() * 8 + campaign_node_index() + slot_is_new_game() * 4 + 4161);
-    gfx_blit_bitmap(0, 344, ui_gfx_shadow_a + dos_rd16(ui_gfx_shadow_a) + 2);
-    gfx_copy_rect(140, 44, ui_gfx_shadow_a + dos_rd16(ui_gfx_shadow_a + 2) + 2, 0);
+    gfx_blit_bitmap(0, 344, archive->decoded + dos_rd16(archive->decoded) + 2);
+    gfx_copy_rect(140, 44, archive->decoded + dos_rd16(archive->decoded + 2) + 2, 0);
     for (k = 0; k < 2; k++)
         strcpy((char *)puzzle->confirm_prompt[k],
-               (const char *)(ui_gfx_shadow_a + dos_rd16(ui_gfx_shadow_a + 4 + 2 * k) + 2));
+               (const char *)(archive->decoded + dos_rd16(archive->decoded + 4 + 2 * k) + 2));
     resource_load_record_alloc(4160, &puzzle->placement_prompt_art);
     if (puzzle->solved) f9440(puzzle, 1); else f9402(puzzle, puzzle->held.kind != -1);
     for (i = 0; i < 4; i++)
@@ -182,11 +183,11 @@ dos_int puzzle_display_init(struct puzzle_state *puzzle)
 void puzzle_free_resources(struct puzzle_state *puzzle)
 {
     if (puzzle->placement_prompt_art) {
-        free(puzzle->placement_prompt_art);
+        game_free(puzzle->placement_prompt_art);
         puzzle->placement_prompt_art = 0;
     }
     if (puzzle->tray_art) {
-        free(puzzle->tray_art);
+        game_free(puzzle->tray_art);
         puzzle->tray_art = 0;
     }
 }
@@ -272,8 +273,8 @@ dos_int puzzle_cell_highlight_draw(dos_int a, dos_int b, dos_int c, dos_int d)
     n1 = c ? 2 : 0;
     n2 = d ? 5 : 0;
     n3 = d ? 2 : 0;
-    if (display_mode == 2) gfx_color_select(3);
-    else if (display_mode == 3) gfx_color_select(0);
+    if (game_active_session()->surface.display == 2) gfx_color_select(3);
+    else if (game_active_session()->surface.display == 3) gfx_color_select(0);
     else gfx_color_select(4);
     for (i = 0; i < n1; i++) { w += 2; h += 2; rect_border_draw(--x, --y, w, h); }
     gfx_color_select(8);

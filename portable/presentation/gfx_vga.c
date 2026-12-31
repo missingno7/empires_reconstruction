@@ -27,6 +27,7 @@
  *    (walking) pointer instead of literally modelling the stack -- this is
  *    the identical simplification gfx_planar.c already uses.
  */
+#include "game_session.h"
 #include "gfx.h"
 #include "gfx_drivers.h"
 #include "gfx_tween.h"
@@ -77,10 +78,11 @@ static uint16_t vga_paint_bits(uint8_t *base, const uint8_t *bits, uint16_t coun
  * one, so it is transcribed literally rather than "fixed". */
 static void vga_dirty_queue_append(uint16_t y, uint16_t col, uint16_t rows, uint16_t bytes)
 {
-    dos_wr16(rect_queue_write_ptr, (uint16_t)((y << 8) | (col & 0xFFu)));
-    rect_queue_write_ptr += 2;
-    dos_wr16(rect_queue_write_ptr, (uint16_t)((rows << 8) | (bytes & 0xFFu)));
-    rect_queue_write_ptr += 2;
+    struct surface_state *surface = &game_active_session()->surface;
+    dos_wr16(surface->dirty_next, (uint16_t)((y << 8) | (col & 0xFFu)));
+    surface->dirty_next += 2;
+    dos_wr16(surface->dirty_next, (uint16_t)((rows << 8) | (bytes & 0xFFu)));
+    surface->dirty_next += 2;
 }
 
 /* Entry 0 of the 20-entry jump table (VIDEO.H order), .lst 03D8-03DD
@@ -99,26 +101,27 @@ static void vga_dirty_queue_append(uint16_t y, uint16_t col, uint16_t rows, uint
  * purpose -- see 03EA-0408). */
 void vga_box(dos_int x, dos_int y, dos_int w, dos_int h)
 {
+    struct surface_state *surface = &game_active_session()->surface;
     uint16_t yv = (uint16_t)y;
     uint16_t xv = (uint16_t)x;
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
-    uint8_t *dst = gfx_vram + (size_t)yv * GFX_VRAM_W + xv;      /* es:di, 03E5-0406 */
-    const uint8_t *src = g3924[yv] + xv;                            /* ds:si, 03F3-0408 */
+    uint8_t *dst = surface->visible + (size_t)yv * GFX_VRAM_W + xv;      /* es:di, 03E5-0406 */
+    const uint8_t *src = surface->rows[yv] + xv;                            /* ds:si, 03F3-0408 */
 
     for (uint16_t r = 0; r < rows; r++) {                              /* 0415-041E */
         memcpy(dst, src, wv);                                            /* 0417: rep movsb */
         dst += VGA_ROW_BYTES;                                              /* 0419: add di,ax (ax=0x140-w) + movsb's own +w */
         src += VGA_ROW_BYTES;                                                /* 041B: add si,ax, same */
     }
-    gfx_vram_generation++;
+    surface->generation++;
 }
 
 /* ---- gfx_bar: .lst 0425-0446. */
 void vga_bar(dos_int x, dos_int y, dos_int n)
 {
-    uint8_t *di = g3924[(uint16_t)y] + (uint16_t)x;   /* 042C-0437 */
-    uint8_t al = (uint8_t)result;                        /* 043D */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 042C-0437 */
+    uint8_t al = (uint8_t)game_active_session()->surface.ink;                        /* 043D */
     uint16_t cx = (uint16_t)n;                              /* 043A */
     memset(di, al, cx);                                        /* 0440: rep stosb */
 }
@@ -126,11 +129,12 @@ void vga_bar(dos_int x, dos_int y, dos_int n)
 /* ---- gfx_vline: .lst 0447-046E. */
 void vga_vline(dos_int x, dos_int y, dos_int n)
 {
-    uint8_t *di = g3924[(uint16_t)y] + (uint16_t)x;   /* 044E-0459 */
-    uint8_t al = (uint8_t)result;                        /* 045F */
+    struct surface_state *surface = &game_active_session()->surface;
+    uint8_t *di = surface->rows[(uint16_t)y] + (uint16_t)x;   /* 044E-0459 */
+    uint8_t al = (uint8_t)surface->ink;                        /* 045F */
     uint16_t cx = (uint16_t)n;                              /* 045C */
-    if (gfx_tween_tag != 0)                               /* frame interpolation observer, see vga_copy_rect */
-        gfx_tween_capture_vline(gfx_tween_tag, x, y, n, al);
+    if (game_is_standalone() && surface->tween_tag != 0)                               /* frame interpolation observer, see vga_copy_rect */
+        gfx_tween_capture_vline(surface->tween_tag, x, y, n, al);
     for (uint16_t k = 0; k < cx; k++) {                        /* 0465-0468 */
         *di = al;
         di += VGA_ROW_BYTES;                                     /* bx=0x13f; stosb(+1)+add di,bx(+0x13f) = +0x140 */
@@ -140,8 +144,8 @@ void vga_vline(dos_int x, dos_int y, dos_int n)
 /* ---- gfx_clear_rect: .lst 046F-049F. */
 void vga_clear_rect(dos_int x, dos_int y, dos_int w, dos_int h)
 {
-    uint8_t *di = g3924[(uint16_t)y] + (uint16_t)x;   /* 0476-0481 */
-    uint8_t al = (uint8_t)result;                        /* 0487 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 0476-0481 */
+    uint8_t al = (uint8_t)game_active_session()->surface.ink;                        /* 0487 */
     uint16_t wv = (uint16_t)w;                              /* 048A */
     uint16_t rows = (uint16_t)h;                              /* 0484 */
     for (uint16_t r = 0; r < rows; r++) {                        /* 0492-0499 */
@@ -154,7 +158,7 @@ void vga_clear_rect(dos_int x, dos_int y, dos_int w, dos_int h)
  * `mov al,0xf` -- NOT 0xFF) on every byte of the w x h rect. */
 void vga_fill_rect(dos_int x, dos_int y, dos_int w, dos_int h)
 {
-    uint8_t *di = g3924[(uint16_t)y] + (uint16_t)x;   /* 04A7-04B2 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 04A7-04B2 */
     uint16_t wv = (uint16_t)w;                              /* 04BA */
     uint16_t rows = (uint16_t)h;                              /* 04B5 */
     for (uint16_t r = 0; r < rows; r++) {                        /* 04C2-04CD */
@@ -167,7 +171,7 @@ void vga_fill_rect(dos_int x, dos_int y, dos_int w, dos_int h)
  * rows*w raw bytes (no per-row padding, unlike the g3924 source rows). */
 void vga_save_rect(dos_int x, dos_int y, dos_int w, dos_int h, uint8_t *buf)
 {
-    const uint8_t *si = g3924[(uint16_t)y] + (uint16_t)x;   /* 04DB-04E6 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 04DB-04E6 */
     uint8_t *di = buf;
     uint16_t wv = (uint16_t)w;                                  /* 04EC */
     uint16_t rows = (uint16_t)h;                                  /* 04F2 */
@@ -183,7 +187,7 @@ void vga_save_rect(dos_int x, dos_int y, dos_int w, dos_int h, uint8_t *buf)
 /* ---- gfx_restore_rect: .lst 050B-053B. */
 void vga_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
 {
-    uint8_t *di = g3924[(uint16_t)y] + (uint16_t)x;   /* 0512-051D */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 0512-051D */
     const uint8_t *si = buf;
     uint16_t wv = dos_rd16(si);    si += 2;              /* 0523-0524 */
     uint16_t rows = dos_rd16(si);  si += 2;                /* 0526-0527 */
@@ -199,8 +203,9 @@ void vga_restore_rect(dos_int x, dos_int y, const uint8_t *buf)
  * VGA rows are full bytes per pixel -- 058E/0596 `shr ax,1` on both. */
 void vga_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos_int dy)
 {
-    uint8_t *di = g3924[(uint16_t)dy] + (uint16_t)dx;          /* 0544-054F */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;      /* 0552-055D */
+    struct surface_state *surface = &game_active_session()->surface;
+    uint8_t *di = surface->rows[(uint16_t)dy] + (uint16_t)dx;          /* 0544-054F */
+    const uint8_t *si = surface->rows[(uint16_t)sy] + (uint16_t)sx;      /* 0552-055D */
     uint16_t wv = (uint16_t)w;                                     /* 0560 */
     uint16_t rows = (uint16_t)h;                                     /* 0563 */
     for (uint16_t r = 0; r < rows; r++) {                               /* 056D-0574 */
@@ -208,7 +213,7 @@ void vga_wipe_rect(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int dx, dos
         di += VGA_ROW_BYTES;                                              /* 0566-0569: ax=0x140-w, add di,ax (+w) */
         si += VGA_ROW_BYTES;
     }
-    if (gbc == 1 && (uint16_t)dy < 0xC8u) {                                  /* 0577-0585 */
+    if (surface->queue_dirty == 1 && (uint16_t)dy < 0xC8u) {                                  /* 0577-0585 */
         vga_dirty_queue_append((uint16_t)dy, (uint16_t)((uint16_t)dx >> 1),
                                 (uint16_t)h, (uint16_t)((uint16_t)w >> 1));     /* 058B-059D */
     }
@@ -221,8 +226,8 @@ void vga_copy_rect_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int 
 {
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
-    uint8_t *di = g3924[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(rows - 1u) * VGA_ROW_BYTES; /* 05CA-05DB */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;                                              /* 05AE-05C7 */
+    uint8_t *di = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(rows - 1u) * VGA_ROW_BYTES; /* 05CA-05DB */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + (uint16_t)sx;                                              /* 05AE-05C7 */
     for (uint16_t r = 0; r < rows; r++) {                                                                    /* 05DD-05EE */
         memcpy(di, si, wv);
         si += VGA_ROW_BYTES;                                                                                    /* 05E1-05E5 */
@@ -237,8 +242,8 @@ void vga_copy_rect_flip_h(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int 
 {
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
-    uint8_t *row_start = g3924[(uint16_t)dy] + (uint16_t)dx + wv - 1u;   /* 05FC-0620 */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;                /* 060A-0615 */
+    uint8_t *row_start = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + wv - 1u;   /* 05FC-0620 */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + (uint16_t)sx;                /* 060A-0615 */
     for (uint16_t r = 0; r < rows; r++) {                                     /* 0621-0636 */
         uint8_t *di = row_start;
         for (uint16_t k = 0; k < wv; k++) {                                      /* 0623-0627 */
@@ -256,9 +261,9 @@ void vga_copy_rect_flip_hv(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int
 {
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;
-    uint8_t *row_start = g3924[(uint16_t)dy] + (uint16_t)dx
+    uint8_t *row_start = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx
                           + (size_t)(uint16_t)(rows - 1u) * VGA_ROW_BYTES + wv - 1u;   /* 0661-0676 */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;                              /* 0645-065E */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + (uint16_t)sx;                              /* 0645-065E */
     for (uint16_t r = 0; r < rows; r++) {                                                   /* 067C-068D */
         uint8_t *di = row_start;
         for (uint16_t k = 0; k < wv; k++) {                                                    /* 067D-0683 */
@@ -282,8 +287,8 @@ void vga_copy_rect_split(dos_int sx, dos_int sy, dos_int w, dos_int h, dos_int d
 {
     uint16_t wv = (uint16_t)w;
     uint16_t rows = (uint16_t)h;                                                     /* dx register, outer counter, 06BA */
-    uint8_t *di0 = g3924[(uint16_t)dy] + (uint16_t)dx + rows - 1u;                       /* 06A2-06BF */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;                                /* 06A9-06B4 */
+    uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + rows - 1u;                       /* 06A2-06BF */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + (uint16_t)sx;                                /* 06A9-06B4 */
 
     for (uint16_t r = 0; r < rows; r++) {                                                     /* 06C5-06D4 */
         uint8_t *di = di0;                                                                        /* 06C5: push di */
@@ -309,8 +314,8 @@ void vga_copy_rect_split_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, do
 {
     uint16_t wv = (uint16_t)w;                                                              /* bx, 0704 */
     uint16_t rows = (uint16_t)h;                                                              /* dx register, outer counter, 06FE */
-    uint8_t *di0 = g3924[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(wv - 1u) * VGA_ROW_BYTES; /* 06E9-070F */
-    const uint8_t *si = g3924[(uint16_t)sy] + (uint16_t)sx;                                     /* 06F0-06FB */
+    uint8_t *di0 = game_active_session()->surface.rows[(uint16_t)dy] + (uint16_t)dx + (size_t)(uint16_t)(wv - 1u) * VGA_ROW_BYTES; /* 06E9-070F */
+    const uint8_t *si = game_active_session()->surface.rows[(uint16_t)sy] + (uint16_t)sx;                                     /* 06F0-06FB */
 
     for (uint16_t r = 0; r < rows; r++) {                                                          /* 0716-0725 */
         uint8_t *di = di0;                                                                             /* 0716: push di */
@@ -339,14 +344,15 @@ void vga_copy_rect_split_flip_v(dos_int sx, dos_int sy, dos_int w, dos_int h, do
  * halved, this one is not). */
 dos_int vga_draw_char(dos_int x, dos_int y, dos_int glyph)
 {
+    const struct text_state *font = &game_active_session()->text;
     uint16_t g = (uint16_t)glyph;
-    uint16_t width = gc0e0[g + gc0e4];                                /* 073B-073F */
-    uint8_t  lo  = gc0e0[g + gc0e6];                                     /* 0742-0746 */
-    uint8_t  hib = gc0e0[g + gc0e2];                                       /* 0749-074D */
-    const uint8_t *si = gc0e0 + gc0de + (uint16_t)((hib << 8) | lo);         /* 0750-0754 */
-    uint16_t rows = (uint16_t)dialog_line_height;                              /* 0756 */
-    uint8_t color = (uint8_t)result;                                              /* 075A-075D */
-    uint8_t *row_di0 = g3924[(uint16_t)y] + (uint16_t)x;                            /* 0760-076B */
+    uint16_t width = font->sheet[g + font->width_offset];                                /* 073B-073F */
+    uint8_t  lo  = font->sheet[g + font->low_offset];                                     /* 0742-0746 */
+    uint8_t  hib = font->sheet[g + font->high_offset];                                       /* 0749-074D */
+    const uint8_t *si = font->sheet + font->bitmap_offset + (uint16_t)((hib << 8) | lo);         /* 0750-0754 */
+    uint16_t rows = (uint16_t)font->line_height;                              /* 0756 */
+    uint8_t color = (uint8_t)game_active_session()->surface.ink;                                              /* 075A-075D */
+    uint8_t *row_di0 = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;                            /* 0760-076B */
 
     for (uint16_t row = 0; row < rows; row++) {                                        /* 07D5-07DB */
         si += vga_paint_bits(row_di0, si, width, color);   /* the unrolled 8-slot dispatch chain, 0776-07D3 */
@@ -361,13 +367,13 @@ dos_int vga_draw_char(dos_int x, dos_int y, dos_int glyph)
  * at 07EB), same bit painter as draw_char, rows advance 0x140. */
 void vga_blit_image(dos_int x, dos_int y, const uint8_t *image)
 {
-    uint8_t color = (uint8_t)result;                       /* 07EB (cl) */
+    uint8_t color = (uint8_t)game_active_session()->surface.ink;                       /* 07EB (cl) */
     const uint8_t *si = image;
     uint16_t n = si[0];                                        /* 0805 */
     uint16_t rows = si[1];                                        /* 0809 */
     si += 2;                                                         /* 0800 lodsw already consumed the header word */
     uint16_t pixel_count = (uint16_t)(n * 2u);                          /* 0807 */
-    uint8_t *row_di0 = g3924[(uint16_t)y] + (uint16_t)x;                   /* 07EF-07FA */
+    uint8_t *row_di0 = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;                   /* 07EF-07FA */
 
     for (uint16_t row = 0; row < rows; row++) {                               /* 086F-0875 */
         si += vga_paint_bits(row_di0, si, pixel_count, color);   /* the unrolled 8-slot dispatch chain, 0810-086D */
@@ -382,7 +388,7 @@ void vga_blit_image(dos_int x, dos_int y, const uint8_t *image)
  * = high nibble).  Dirty record in HALF units, as elsewhere. */
 void vga_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
 {
-    uint8_t *row_di0 = g3924[(uint16_t)y] + (uint16_t)x;   /* 0883-088E */
+    uint8_t *row_di0 = game_active_session()->surface.rows[(uint16_t)y] + (uint16_t)x;   /* 0883-088E */
     const uint8_t *table = bitmap + 0x10;                      /* 0895-0898 */
     const uint8_t *si = bitmap + 0x20;                            /* 089A */
     uint16_t packed_bytes = si[0];                                   /* 089D, al */
@@ -402,7 +408,7 @@ void vga_blit_bitmap(dos_int x, dos_int y, const uint8_t *bitmap)
         row_di0 += VGA_ROW_BYTES;                                                          /* 08BF: pop di restores row start, then add di,0x140 */
     }
 
-    if (gbc == 1 && (uint16_t)y < 0xC8u) {                                                     /* 08C8-08D6 */
+    if (game_active_session()->surface.queue_dirty == 1 && (uint16_t)y < 0xC8u) {                                                     /* 08C8-08D6 */
         vga_dirty_queue_append((uint16_t)y, (uint16_t)((uint16_t)x >> 1),
                                 rows, packed_bytes);                                                /* 08DC-08E9 */
     }
@@ -577,33 +583,35 @@ void vga_copy_rect_draw(uint8_t *const *rows, const struct vga_copy_clip *c,
 
 void vga_copy_rect(dos_int x, dos_int y, const uint8_t *bitmap, dos_int flip)
 {
+    struct surface_state *surface = &game_active_session()->surface;
     const uint8_t *table = bitmap + 0x10;                                    /* 08F8-08FE (si pushed/popped as bx) */
     struct vga_copy_clip c;
 
-    if (!vga_copy_rect_clip(x, y, bitmap, flip, g94, g96, g98, g9a, &c))
+    if (!vga_copy_rect_clip(x, y, bitmap, flip, surface->clip_top, surface->clip_bottom, surface->clip_left_pair, surface->clip_right_pair, &c))
         return;
-    if (gbc == 1 && c.yv < 0xC8u)                                                        /* 096C-0977 / 0A2E-0A39 */
+    if (surface->queue_dirty == 1 && c.yv < 0xC8u)                                                        /* 096C-0977 / 0A2E-0A39 */
         vga_dirty_queue_append(c.yv, (uint16_t)(uint8_t)c.col, c.dxr, c.cx);             /* 0979-0989 / 0A45-0A51 (leftcol in AL) */
     /* Frame interpolation: a tagged sprite blit into the visible rows is
      * captured (with the pixels it is about to cover) for the presenter --
      * an observer only, the draw below is unchanged. */
-    if (gfx_tween_tag != 0 && c.yv < 0xC8u)
-        gfx_tween_capture_copy_rect(gfx_tween_tag, x, y, bitmap, flip, &c);
-    vga_copy_rect_draw(g3924, &c, table, flip);
+    if (game_is_standalone() && surface->tween_tag != 0 && c.yv < 0xC8u)
+        gfx_tween_capture_copy_rect(surface->tween_tag, x, y, bitmap, flip, &c);
+    vga_copy_rect_draw(surface->rows, &c, table, flip);
 }
 
 /* ---- gfx_set_pixel: .lst 0AC5-0ADF. */
 void vga_set_pixel(dos_int x, dos_int y)
 {
-    uint8_t *di = g3924[(uint16_t)y];        /* 0AC9-0AD0 */
-    if (gfx_tween_tag != 0)                   /* frame interpolation observer, see vga_copy_rect */
-        gfx_tween_capture_pixel(gfx_tween_tag, x, y, (uint8_t)result);
-    di[(uint16_t)x] = (uint8_t)result;          /* 0AD4-0ADA */
+    struct surface_state *surface = &game_active_session()->surface;
+    uint8_t *di = surface->rows[(uint16_t)y];        /* 0AC9-0AD0 */
+    if (game_is_standalone() && surface->tween_tag != 0)                   /* frame interpolation observer, see vga_copy_rect */
+        gfx_tween_capture_pixel(surface->tween_tag, x, y, (uint8_t)surface->ink);
+    di[(uint16_t)x] = (uint8_t)surface->ink;          /* 0AD4-0ADA */
 }
 
 /* ---- gfx_get_pixel: .lst 0AE0-0AF9. */
 dos_int vga_get_pixel(dos_int x, dos_int y)
 {
-    const uint8_t *di = g3924[(uint16_t)y];     /* 0AE4-0AEF */
+    const uint8_t *di = game_active_session()->surface.rows[(uint16_t)y];     /* 0AE4-0AEF */
     return (dos_int)di[(uint16_t)x];               /* 0AF2-0AF4 */
 }

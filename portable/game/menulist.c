@@ -11,8 +11,6 @@
  */
 #include "game.h"
 
-#define g0fecat ((struct gc0fe_catalog *)gc0fe)
-
 void menu_list_draw(dos_int n)
 {
     dos_int a, b, i, j;
@@ -27,8 +25,8 @@ void menu_list_draw(dos_int n)
     gfx_clear_rect(0, 0, 320, 13);
     gfx_color_select(15);
     gfx_clear_rect(1, 2, 318, 10);
-    for (i = g0fecat->count - 1; i >= 0; i--) {
-        r = g0fecat->records[i];
+    for (i = game_active_session()->menu.catalog->count - 1; i >= 0; i--) {
+        r = game_active_session()->menu.catalog->records[i];
         w = r.label_width;   /* MENULIST.C: r.b (+4) */
         x = r.x;
         y = 2;

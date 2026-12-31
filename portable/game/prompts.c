@@ -5,27 +5,16 @@
  */
 #include "game.h"
 
-/* Ported-C-owned DATA (docs/portable/state-map.md: DATA_0107B0_TABLE at
- * DS:0B80 = gb80+energy_meter+hud_prompt_kind+gb85's low byte,
- * DATA_0107B6_PAD at DS:0B86 = gb85's high byte; both code_owner F_75F3).
- * Referenced (extern) by the not-yet-ported src/HUD.C/src/HUDPMSG.C; no
- * generated header declares any of the four, so those files keep local
- * `extern` declarations for them until they land in game_state.h. */
-dos_int  gb80 = 4;
-dos_char energy_meter = 4;
-dos_int  hud_prompt_kind = 0;
-dos_int  gb85 = 0;
-
 /* ---- F_75F3 (original code at 0x75F3) ---- */
 void hud_prompt_continue_draw(void)
 {
     dos_char cap[15] = "\027\030 to Continue";      /* C_DATA_75F3 (ported-C-owned) */
     dos_int s, d;
 
-    hud_prompt_kind = 2;
+    game_active_session()->hud.prompt_kind = 2;
     s = cur_color_index_get();
     d = sprite_sheet_index_get();
-    if (display_mode == 2)
+    if (game_active_session()->surface.display == 2)
         gfx_color_select(5);
     else
         gfx_color_select(0xf);
@@ -45,14 +34,15 @@ void hud_prompt_continue_clear(void)
 /* ---- F_7695 (original code at 0x7695) ---- */
 dos_int hud_prompt_select_draw(dos_char *p)
 {
+    struct hud_state *hud = &game_active_session()->hud;
     dos_char cap[13] = "\027\030 to Select";        /* C_DATA_7695 (ported-C-owned) */
     dos_int s, d;
 
     s = cur_color_index_get();
     d = sprite_sheet_index_get();
-    hud_prompt_kind = 3;
-    gc0f6 = p;
-    gc0fc = 0;
+    hud->prompt_kind = 3;
+    hud->menu_prompt = p;
+    hud->prompt_background = 0;
     gfx_color_select(0);
     gfx_clear_rect(0, 0xbc, 0x140, 12);
     gfx_color_select(15);
@@ -88,8 +78,8 @@ dos_int hud_prompt_confirm_draw(dos_char *p, dos_int a, dos_int b, dos_int c, do
 
     s = cur_color_index_get();
     d = sprite_sheet_index_get();
-    hud_prompt_kind = 4;
-    gc0fc = b;
+    game_active_session()->hud.prompt_kind = 4;
+    game_active_session()->hud.prompt_background = b;
     gfx_color_select(0);
     rect_border_draw(6, 0xa2, 0x134, 0x24);
     gfx_color_select(b);

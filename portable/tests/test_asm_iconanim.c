@@ -42,17 +42,17 @@ static void make_bitmap(int slot, dos_uchar marker)
     g_bitmaps[slot][0x20] = 1;
     g_bitmaps[slot][0x21] = 1;
     g_bitmaps[slot][0x22] = 0;
-    a72b2[slot] = g_bitmaps[slot];
+    game_active_session()->board.terrain_tiles[slot] = g_bitmaps[slot];
 }
 
 static void set_permissive_clip(void)
 {
-    g94 = -1; g96 = 500; g98 = -1; g9a = 500;
+    game_active_session()->surface.clip_top = -1; game_active_session()->surface.clip_bottom = 500; game_active_session()->surface.clip_left_pair = -1; game_active_session()->surface.clip_right_pair = 500;
 }
 
 static int count_marker_in_row(dos_int row, dos_uchar marker)
 {
-    const uint8_t *p = g3924[(dos_uint)row];
+    const uint8_t *p = game_active_session()->surface.rows[(dos_uint)row];
     int n = 0, i;
     for (i = 0; i < GFX_ROW_BYTES_VGA; i++)
         if (p[i] == marker) n++;
@@ -61,12 +61,12 @@ static int count_marker_in_row(dos_int row, dos_uchar marker)
 
 static void setup(void)
 {
-    display_mode = 5;
+    game_active_session()->surface.display = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 0, (size_t)gfx_row_bytes() * GFX_ROWS);
     set_permissive_clip();
-    gbc = 0;
-    memset(a72b2, 0, sizeof a72b2);
+    game_active_session()->surface.queue_dirty = 0;
+    memset(game_active_session()->board.terrain_tiles, 0, sizeof game_active_session()->board.terrain_tiles);
 }
 
 static void teardown(void)
@@ -94,7 +94,7 @@ static void test_advance_path_draws_correct_frame_and_position(void)
 
     list[0] = 1;
     make_record(&list[1], 0, 10 /* xy_lo */, 30 /* xy_hi */, frames);
-    icon_record_list_ptr = &list[0];
+    game_active_session()->board.animated_icons = &list[0];
 
     icon_list_animate_draw();
 
@@ -118,7 +118,7 @@ static void test_cursor_walks_seeded_frame_sequence(void)
 
     list[0] = 1;
     make_record(&list[1], 0, 0, 60, frames);
-    icon_record_list_ptr = &list[0];
+    game_active_session()->board.animated_icons = &list[0];
 
     icon_list_animate_draw(); /* cursor 0: frames[0]=1 -> index 0 */
     check(t, count_marker_in_row(60, 0x41) == 2, "cursor 0 step must draw index 0 (frame value 1)");
@@ -150,7 +150,7 @@ static void test_reset_path(void)
 
     list[0] = 1;
     make_record(&list[1], 4 /* cursor */, 0, 70, frames);
-    icon_record_list_ptr = &list[0];
+    game_active_session()->board.animated_icons = &list[0];
 
     icon_list_animate_draw();
 
@@ -172,7 +172,7 @@ static void test_multi_record_list(void)
     list[0] = 2;
     make_record(&list[1], 0, 0, 80, frames_a);
     make_record(&list[13], 0, 0, 90, frames_b);
-    icon_record_list_ptr = &list[0];
+    game_active_session()->board.animated_icons = &list[0];
 
     icon_list_animate_draw();
 
@@ -193,11 +193,11 @@ static void test_x_is_doubled(void)
 
     list[0] = 1;
     make_record(&list[1], 0, 7 /* xy_lo: x should render at column 14, not 7 */, 100, frames);
-    icon_record_list_ptr = &list[0];
+    game_active_session()->board.animated_icons = &list[0];
 
     icon_list_animate_draw();
 
-    check(t, g3924[100][14] == 0x71 && g3924[100][15] == 0x71,
+    check(t, game_active_session()->surface.rows[100][14] == 0x71 && game_active_session()->surface.rows[100][15] == 0x71,
           "x must be xy_lo*2 (record xy_lo=7 -> columns 14,15), matching the ASM's `shl cx,1`");
 
     teardown();
@@ -208,9 +208,9 @@ static void test_icon_frame_reset_and_draw_is_a_documented_noop(void)
     const char *t = "icon_frame_reset_and_draw_is_a_documented_noop";
     /* No real C caller exists (asm_iconanim.h); just confirm it exists,
      * links, and doesn't touch global state. */
-    dos_int before_g94 = g94;
+    dos_int before_g94 = game_active_session()->surface.clip_top;
     icon_frame_reset_and_draw();
-    check(t, g94 == before_g94, "icon_frame_reset_and_draw() must be a no-op (no reachable standalone semantics -- see asm_iconanim.h)");
+    check(t, game_active_session()->surface.clip_top == before_g94, "icon_frame_reset_and_draw() must be a no-op (no reachable standalone semantics -- see asm_iconanim.h)");
 }
 
 int main(void)

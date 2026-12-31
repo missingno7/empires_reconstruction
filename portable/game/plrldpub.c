@@ -22,7 +22,7 @@ void player_record_load_publish()
                                    pointer -- they can no longer receive the
                                    call's result directly. */
 
-    gc5da = malloc((size_t)0x620L);
+    game_active_session()->sound.track_buffer = game_alloc((size_t)0x620L);
     resource_load_record_alloc(0x41, &resource_ptr);
 
     /* PORT: snd_seg:snd_base and snd_seg2:snd_base2 historically held the
@@ -35,7 +35,7 @@ void player_record_load_publish()
        (sound_set_resource_blocks()) owns the real pointers directly
        instead, exactly like every other far-pointer flattening in this
        tree (resource.h's own uint8_t** pattern). */
-    sound_set_resource_blocks(resource_ptr, (uint8_t *)gc5da);
+    sound_set_resource_blocks(resource_ptr, (uint8_t *)game_active_session()->sound.track_buffer);
 
     sound_backend_select_init();
 }

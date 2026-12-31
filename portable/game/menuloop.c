@@ -4,8 +4,6 @@
  */
 #include "game.h"
 
-#define g0fecat ((struct gc0fe_catalog *)gc0fe)
-
 /* PORT: local typedef (tu-porting-rules.md sec 2, function-pointer
  * tables).  game_structs.h's `struct gc0fe_record` declares `callbacks` as
  * a single `void (*callbacks)(void)`, but this function indexes it as
@@ -18,6 +16,7 @@ typedef dos_int (*menu_row_callback_fn)(void);
 
 void menu_loop_run(dos_int initial)
 {
+    struct dialog_state *dialog = &game_active_session()->dialog;
     dos_int outer, state, oldselected;
     struct gc0fe_record *p;
     dos_int oldrow, done, key, menu_result, cleared;
@@ -25,7 +24,7 @@ void menu_loop_run(dos_int initial)
     menu_row_callback_fn *cbs;
 
     selected = initial;
-    if (selected < 0 || selected >= g0fecat->count)
+    if (selected < 0 || selected >= game_active_session()->menu.catalog->count)
         return;
     state = menu_list_active();
     menu_list_disable();
@@ -36,7 +35,7 @@ void menu_loop_run(dos_int initial)
     sound_start();
     while (selected != -1) {
         oldselected = selected;
-        p = &g0fecat->records[selected];
+        p = &game_active_session()->menu.catalog->records[selected];
         menu_list_draw(selected);
         dialog_draw_panel(p);
         cleared = 0;
@@ -44,18 +43,18 @@ void menu_loop_run(dos_int initial)
         done = 0;
         while (!done) {
             oldrow = row;
-            gfx_fill_rect(dialog_box_x + 4, row * 10 + 17, dialog_box_w - 10, 10);
-            gfx_box(dialog_box_x + 4, row * 10 + 17, dialog_box_w - 10, 10);
+            gfx_fill_rect(dialog->x + 4, row * 10 + 17, dialog->width - 10, 10);
+            gfx_box(dialog->x + 4, row * 10 + 17, dialog->width - 10, 10);
             key = keyboard_read_blocking_hotkeys();
             switch (key) {
             case 0x148: if (--row < 0) row = p->count - 1; break;
             case 0x150: if (++row >= p->count) row = 0; break;
-            case 0x14b: if (--selected < 0) selected = g0fecat->count - 1; done = 1; break;
-            case 0x14d: if (g0fecat->count <= ++selected) selected = 0; done = 1; break;
+            case 0x14b: if (--selected < 0) selected = game_active_session()->menu.catalog->count - 1; done = 1; break;
+            case 0x14d: if (game_active_session()->menu.catalog->count <= ++selected) selected = 0; done = 1; break;
             case 0x13b: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
             case 0x140: case 0x141: case 0x142: case 0x143: case 0x144:
                 selected = key - 0x13b;
-                if (selected < 0 || selected >= g0fecat->count) selected = oldselected;
+                if (selected < 0 || selected >= game_active_session()->menu.catalog->count) selected = oldselected;
                 else if (selected != oldselected) done = 1;
                 break;
             case 27: done = 1; selected = -1; break;
@@ -77,8 +76,8 @@ void menu_loop_run(dos_int initial)
                 break;
             }
             if (!done) {
-                gfx_fill_rect(dialog_box_x + 4, oldrow * 10 + 17, dialog_box_w - 10, 10);
-                gfx_box(dialog_box_x + 4, oldrow * 10 + 17, dialog_box_w - 10, 10);
+                gfx_fill_rect(dialog->x + 4, oldrow * 10 + 17, dialog->width - 10, 10);
+                gfx_box(dialog->x + 4, oldrow * 10 + 17, dialog->width - 10, 10);
             }
         }
         if (!cleared) dialog_restore_screen();

@@ -47,17 +47,17 @@ void cmdline_parse_args(void)
     for (i = 1; i < s_argc; i++) {
         if (s_argv[i][0] == '-' || s_argv[i][0] == '/') {
             switch (s_argv[i][1]) {
-            case 'E': case 'e': display_mode = 1; break;
-            case 'C': case 'c': display_mode = 2; break;
-            case 'T': case 't': display_mode = 3; break;
-            case 'M': case 'm': display_mode = 4; break;
-            case 'V': case 'v': display_mode = 5; break;
-            case 'I': case 'i': snd_backend_mode = 0; break;
+            case 'E': case 'e': game_active_session()->surface.display = 1; break;
+            case 'C': case 'c': game_active_session()->surface.display = 2; break;
+            case 'T': case 't': game_active_session()->surface.display = 3; break;
+            case 'M': case 'm': game_active_session()->surface.display = 4; break;
+            case 'V': case 'v': game_active_session()->surface.display = 5; break;
+            case 'I': case 'i': game_active_session()->sound.backend = 0; break;
             case 'S': case 's':
                 switch (s_argv[i][2]) {
-                case 'I': case 'i': snd_backend_mode = 0; break;
-                case 'A': case 'a': snd_backend_mode = 2; break;
-                case 'T': case 't': snd_backend_mode = 1; break;
+                case 'I': case 'i': game_active_session()->sound.backend = 0; break;
+                case 'A': case 'a': game_active_session()->sound.backend = 2; break;
+                case 'T': case 't': game_active_session()->sound.backend = 1; break;
                 }
                 break;
             }
@@ -65,32 +65,24 @@ void cmdline_parse_args(void)
     }
 }
 
-/* F_50C1 -- BIOS equipment word: (floppy count bits) + 1.  The port reports
- * one drive; gbfcc only gates the historical A:/B: retry in
- * resource_file_open, which the port does not perform. */
-void bios_equipment_probe(void)
-{
-    gbfcc = 1;
-}
-
 /* F_50D2 -- adapter detection.  PORT: the host always has "VGA". */
 dos_int video_adapter_detect(void)
 {
-    display_mode = 5;
-    b856 = 0;   /* the Tandy keypad-alias gate stays off (set only for selector 3) */
+    game_active_session()->surface.display = 5;
+    game_active_session()->keyboard.keypad_aliases = 0;   /* the Tandy keypad-alias gate stays off (set only for selector 3) */
     return 0;
 }
 
 /* F_53BF -- see the file comment. */
 dos_int sound_backend_probe(void)
 {
-    snd_backend_mode = 0;
-    if (display_mode == 3) {
-        snd_backend_mode = 1;
+    game_active_session()->sound.backend = 0;
+    if (game_active_session()->surface.display == 3) {
+        game_active_session()->sound.backend = 1;
         return 0;
     }
     if (opl_detect() != 0) {
-        snd_backend_mode = 2;
+        game_active_session()->sound.backend = 2;
         return 0;
     }
     return 0;
@@ -104,9 +96,8 @@ dos_int video_mode_select(void)
      * archive path rows (ba22 == ga22 viewed as char[3][16]); the portable
      * loader ignores the drive prefix, so the rows are left as generated. */
     (void)i;
-    bios_equipment_probe();
     video_adapter_detect();
-    if (display_mode == 0) {
+    if (game_active_session()->surface.display == 0) {
         dos_write_handle2(s859);
         return 0;
     }

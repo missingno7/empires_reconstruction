@@ -12,6 +12,30 @@ struct tape_entry {
     struct empires_action action;
 };
 
+/* A bounded diagnostic digest chain. The engine provides one-shot hashing.
+ * Each full block hashes the preceding digest followed by the next 64 KiB. */
+struct trace_hash {
+    uint8_t block[32 + 65536];
+    size_t used;
+};
+
+static void trace_update(struct trace_hash *trace, const void *data, size_t size)
+{
+    const uint8_t *bytes = data;
+    while (size) {
+        size_t n = sizeof trace->block - 32 - trace->used;
+        if (n > size) n = size;
+        memcpy(trace->block + 32 + trace->used, bytes, n);
+        trace->used += n;
+        bytes += n;
+        size -= n;
+        if (trace->used == sizeof trace->block - 32) {
+            def_sha256(trace->block, sizeof trace->block, trace->block);
+            trace->used = 0;
+        }
+    }
+}
+
 struct replay {
     struct empires_session *session;
     struct tape_entry *entries;
@@ -22,7 +46,7 @@ struct replay {
     uint32_t frames;
     unsigned waits_seen;
     uint32_t chamber;
-    sha256_ctx trace;
+    struct trace_hash trace;
 };
 
 static bool save_path(char *path, size_t size, const char *prefix, unsigned record)
@@ -121,28 +145,27 @@ static bool open_replay(struct replay *replay, const char *assets, const char *t
         .transfer_save = transfer ? slot_bytes[1] : NULL,
     };
     replay->session = empires_session_create(&config);
-    sha256_init(&replay->trace);
     return replay->session != NULL;
 }
 
-static void hash_number(sha256_ctx *trace, uint32_t value)
+static void hash_number(struct trace_hash *trace, uint32_t value)
 {
     uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8),
                         (uint8_t)(value >> 16), (uint8_t)(value >> 24)};
-    sha256_update(trace, bytes, sizeof bytes);
+    trace_update(trace, bytes, sizeof bytes);
 }
 
 static void trace_frame(struct replay *replay, const struct empires_frame *frame)
 {
-    sha256_ctx *trace = &replay->trace;
+    struct trace_hash *trace = &replay->trace;
     hash_number(trace, frame->status);
     hash_number(trace, frame->wait.reason);
     hash_number(trace, frame->wait.tick);
     hash_number(trace, frame->wait.target);
     hash_number(trace, frame->wait.size);
     hash_number(trace, frame->picture_generation);
-    sha256_update(trace, frame->indices, 320u * 200u);
-    sha256_update(trace, frame->rgb6, 256u * 3u);
+    trace_update(trace, frame->indices, 320u * 200u);
+    trace_update(trace, frame->rgb6, 256u * 3u);
     hash_number(trace, (uint32_t)frame->event_count);
     for (size_t i = 0; i < frame->event_count; ++i) {
         const struct empires_event *event = &frame->events[i];
@@ -162,7 +185,7 @@ static void trace_frame(struct replay *replay, const struct empires_frame *frame
             hash_number(trace, text->palette_index);
             hash_number(trace, (uint32_t)text->length);
             hash_number(trace, (uint32_t)text->revealed);
-            sha256_update(trace, text->glyphs, text->length);
+            trace_update(trace, text->glyphs, text->length);
         }
     }
     ++replay->frames;
@@ -215,7 +238,7 @@ static bool replay_tick(struct replay *replay, uint32_t tick, bool stop_at_cue)
 static bool print_replay(struct replay *replay, const char *save_prefix)
 {
     uint8_t digest[32];
-    sha256_final(&replay->trace, digest);
+    def_sha256(replay->trace.block, 32 + replay->trace.used, digest);
     printf("handoffs=%" PRIu32 " finished=%d stopped=%d waits=%02x chamber=%04" PRIx32 " digest=",
            replay->frames, replay->finished, replay->stopped, replay->waits_seen, replay->chamber);
     for (size_t i = 0; i < sizeof digest; ++i)

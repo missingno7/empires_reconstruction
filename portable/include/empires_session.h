@@ -10,13 +10,30 @@ struct empires_session;
 enum empires_action_kind {
     EMPIRES_UP, EMPIRES_DOWN, EMPIRES_LEFT, EMPIRES_RIGHT,
     EMPIRES_ACCEPT, EMPIRES_CANCEL, EMPIRES_USE, EMPIRES_BACKSPACE,
-    EMPIRES_TEXT, EMPIRES_MENU,
+    EMPIRES_TEXT, EMPIRES_MENU, EMPIRES_TARGET,
 };
 
 struct empires_action {
     enum empires_action_kind kind;
     bool pressed;
-    uint8_t value; /* Legacy glyph byte for text, 1..10 for menu keys. */
+    uint8_t value; /* Text byte, menu key 1..10, or target index in the current frame. */
+};
+
+enum empires_screen {
+    EMPIRES_TITLE, EMPIRES_SIGN_IN, EMPIRES_NAME_ENTRY, EMPIRES_MAP,
+    EMPIRES_CHAMBER, EMPIRES_PUZZLE, EMPIRES_DIALOG, EMPIRES_OPEN_MENU,
+};
+
+enum empires_target_kind {
+    EMPIRES_CONTINUE, EMPIRES_MENU_TAB, EMPIRES_MENU_ROW, EMPIRES_CAVERN,
+    EMPIRES_SLOT, EMPIRES_NEW_SLOT, EMPIRES_REMOVE_SLOT, EMPIRES_DIALOG_BUTTON,
+    EMPIRES_PIECE, EMPIRES_ROTATE_PIECE, EMPIRES_HUD_TOOL,
+};
+
+struct empires_target {
+    enum empires_target_kind kind;
+    int16_t x, y, width, height; /* Logical picture pixels. Zero extent means an action beside the picture. */
+    uint8_t item;
 };
 
 enum empires_audio_backend { EMPIRES_SPEAKER, EMPIRES_TANDY, EMPIRES_OPL };
@@ -64,6 +81,9 @@ struct empires_frame {
     size_t event_count;
     const char *error;
     bool name_entry;
+    enum empires_screen screen;
+    const struct empires_target *targets;
+    size_t target_count;
 };
 
 #ifdef __cplusplus

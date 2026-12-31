@@ -1,0 +1,32 @@
+{
+  "id": "org.ancientempires.definitive",
+  "name": "Ancient Empires",
+  "version": "0.1",
+  "code": 1,
+  "notices": ["README.md"],
+  "private_files": ["AE000.DAT", "AE001.DAT", "AE002.DAT", "AEPROG.EXE", "AE000_061.rec", "AE000_062.rec"],
+  "licence": {
+    "terms": "Project and original game attribution are documented in README.md. Original game data is supplied by the player.",
+    "notice": "README.md"
+  },
+  "android": {
+    "debug_only": true,
+    "immersive": true,
+    "launcher": "ImportActivity",
+    "target": "empires_definitive",
+    "target_sdk": 36,
+    "ndk": "28.2.13676358",
+    "abis": ["arm64-v8a", "armeabi-v7a"],
+    "libraries": ["definitive_nuked_opl3"],
+    "arguments": ["--assets", "{files}/gamedata", "--touch"]
+  },
+  "import": {
+    "destination": "gamedata",
+    "message": "Choose a ZIP or folder containing your original AE000.DAT and AE001.DAT.",
+    "auto_play": true,
+    "files": [
+      ["AE000.DAT", [227560, "26948872ae87a62a881aa0845c76f99f7b0d81d1cd8a3b0dacf6b164e0ad6748"]],
+      ["AE001.DAT", [383874, "17f2351c561ab4b11b1fda7c53a3694d8d0de86fa0c74a7d2d408e172933c809"]]
+    ]
+  }
+}

@@ -117,6 +117,9 @@ static void deliver_action(struct empires_action action)
         input_key_event(0, action.pressed, action.value);
     else if (action.kind == EMPIRES_MENU)
         input_key_event((uint8_t)(0x3a + action.value), action.pressed, 0);
+    else if (action.kind == EMPIRES_TARGET) {
+        if (action.pressed) game_ui_press(action.value);
+    }
     else
         input_key_event(scans[action.kind], action.pressed, ascii[action.kind]);
 }
@@ -227,7 +230,7 @@ static bool queue_actions(struct empires_session *session, uint32_t tick,
                           const struct empires_action *actions, size_t count)
 {
     for (size_t i = 0; i < count; ++i)
-        if ((unsigned)actions[i].kind > EMPIRES_MENU ||
+        if ((unsigned)actions[i].kind > EMPIRES_TARGET ||
             (actions[i].kind == EMPIRES_MENU && (actions[i].value < 1 || actions[i].value > 10)))
             return false;
     if (!count)
@@ -281,6 +284,9 @@ bool empires_session_advance(struct empires_session *session, uint32_t time,
         .event_count = session->event_count,
         .error = session->error[0] ? session->error : NULL,
         .name_entry = session->game.slots.editing_name,
+        .screen = session->game.ui.screen,
+        .targets = session->game.ui.targets,
+        .target_count = session->done ? 0 : session->game.ui.count,
     };
     frame->wait.tick = session->game.clock.ticks;
     sync_mutex_unlock(&session->mutex);

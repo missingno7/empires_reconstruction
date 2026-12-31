@@ -651,7 +651,6 @@ void board_record_index_select(struct beam_plane *beam)
 {
     struct surface_state *surface = &game_active_session()->surface;
     struct board_state *board = &game_active_session()->board;
-    gfx_tween_scene_reset();
     board->room = (dos_char *)&board->layout.rooms[board->room_index];
     board_redraw_paint(beam);
     surface->dirty_next = game_active_session()->archive.record;

@@ -14,6 +14,8 @@ Add a semantic text publication type for clients that already draw their origina
 
 The client pulls in `src/pack.cpp` through `def::engine`. The pinned engine's call to `std::filesystem::u8path` emits C4996 with MSVC in C++20 mode. Use the `std::filesystem::path` constructor for UTF-8 code units when updating the engine.
 
+`docs/patches/definitive-engine-msvc.patch` fixes the C4996 warning and the Windows macro clash below. It applies to `1c9f4b4`.
+
 ## Touch header include order
 
 `portable/client/main.cpp` includes `sdl_touch_metrics.hpp` after `touch_stick_draw.hpp`. The metrics header pulls in the Windows `far` macro, which collides with a local variable in the stick renderer when the headers are included in the other order. Rename that local in `touch_stick_draw.hpp` so the two engine helpers can be included together in either order.

@@ -23,6 +23,8 @@
 #include "game.h"
 #include "trace.h"
 
+enum { slot_x = 40, slot_y = 60, slot_width = 245, slot_height = 10, slot_stride = 11 };
+
 /* music_track_handle (DS:237E) is ported-C-owned DATA defined by
  * portable/game/rescache.c; no generated header declares it (see that
  * file's own comment), so this file keeps a local extern. */
@@ -35,9 +37,9 @@ dos_int slot_list_draw(void)
 
     gfx_wipe_rect(0, 200, 320, 200, 0, 0);
     gfx_color_select(0);
-    y = 49;
+    y = slot_y - slot_stride;
     for (i = 0; i < slots->used; i++)
-        slot_row_draw(slots->active + i, y += 11, 1);
+        slot_row_draw(slots->active + i, y += slot_stride, 1);
     if (slots->selection_error) {
         hud_prompt_select_draw(g12d9);
         gfx_color_select(0);
@@ -107,6 +109,7 @@ dos_int player_name_edit(void)
     dos_int i, x;
 
     slots->editing_name = true;
+    game_ui_begin(EMPIRES_NAME_ENTRY);
     setmem(slots->name_entry, 8, 95);
     y = 100;
     i = 0;
@@ -173,8 +176,17 @@ dos_int player_type_select(void)
     gfx_box(0x24, 0x73, 0xf6, 1);
     gfx_fill_rect(0x28, 0x7e, 0xee, 0xa);
     gfx_box(0x28, 0x7e, 0xee, 0x14);
+    game_ui_begin(EMPIRES_DIALOG);
+    game_ui_target(EMPIRES_DIALOG_BUTTON, 0, 0x28, 0x7e, 0xee, 10);
+    game_ui_target(EMPIRES_DIALOG_BUTTON, 1, 0x28, 0x88, 0xee, 10);
     while (!quit) {
-        switch (menu_wait_key_animated()) {
+        int key = menu_wait_key_animated();
+        int chosen = game_ui_choice(key, EMPIRES_DIALOG_BUTTON);
+        if (chosen >= 0) {
+            if (sel != (chosen ? 0x20 : 0x10)) { sel ^= 0x30; player_type_toggle_draw(); }
+            key = 13;
+        }
+        switch (key) {
         case 0x1b:  quit = 1; sel = 0;     break;
         case 0x148:
         case 0x150: sel ^= 0x30; player_type_toggle_draw();    break;
@@ -209,8 +221,18 @@ dos_int confirm_quit_dialog(void)
     gfx_box(50, 95, 218, 1);
     gfx_fill_rect(50, 103, 218, 10);
     gfx_box(50, 103, 218, 20);
+    struct game_ui prior = game_active_session()->ui;
+    game_ui_begin(EMPIRES_DIALOG);
+    game_ui_target(EMPIRES_DIALOG_BUTTON, 0, 50, 103, 218, 10);
+    game_ui_target(EMPIRES_DIALOG_BUTTON, 1, 50, 113, 218, 10);
     while (di < 0) {
-        switch (keyboard_read_blocking_hotkeys()) {
+        int key = keyboard_read_blocking_hotkeys();
+        int chosen = game_ui_choice(key, EMPIRES_DIALOG_BUTTON);
+        if (chosen >= 0) {
+            if (i != chosen) { i = (dos_int)chosen; quit_confirm_toggle_draw(); }
+            key = 13;
+        }
+        switch (key) {
         case 27: di = 1; i = 0; break;
         case 328:
         case 336: i ^= 1; quit_confirm_toggle_draw(); break;
@@ -222,6 +244,7 @@ dos_int confirm_quit_dialog(void)
     if (!a) keyboard_chain_disable();
     if (b) menu_list_enable();
     sound_request_count_dec();
+    game_active_session()->ui = prior;
     return i;
 }
 
@@ -293,9 +316,19 @@ dos_int slot_list_select_loop(void)
      * (game_data.h); no local extern needed. */
 
     if (slots->selection_error == 1) { selected = slots->used; count = selected + 1; } else { selected = 0; count = slots->used; }
+    game_ui_begin(EMPIRES_SIGN_IN);
+    for (int row = 0; row < count; ++row)
+        game_ui_target(row == slots->used ? EMPIRES_NEW_SLOT : EMPIRES_SLOT, row,
+                       slot_x, slot_y + row * slot_stride, slot_width, slot_height);
+    if (slots->selection_error == 1 && slots->used)
+        game_ui_target(EMPIRES_REMOVE_SLOT, 0, 0, 0, 0, 0);
     while (1) {
         slot_row_highlight(old = selected); keyboard_buffer_drain();
-        switch (menu_wait_key_animated()) {
+        int key = menu_wait_key_animated();
+        int chosen = game_ui_choice(key, EMPIRES_SLOT);
+        if (chosen < 0) chosen = game_ui_choice(key, EMPIRES_NEW_SLOT);
+        if (chosen >= 0) { selected = (dos_int)chosen; key = 13; }
+        switch (key) {
         case 0x150: ++selected; selected %= count; break;
         case 0x148: --selected; selected = (selected + count) % count; break;
         case 27:
@@ -325,6 +358,7 @@ dos_int slot_menu_run(void)
 {
     struct surface_state *surface = &game_active_session()->surface;
     struct slot_state *slots = &game_active_session()->slots;
+    game_ui_begin(EMPIRES_SIGN_IN);
     EMPIRES_TRACE("slot_menu_run");
     dos_int y, saved;
     dos_int selected, i;

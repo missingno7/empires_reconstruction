@@ -149,10 +149,23 @@ dos_int player_select_choose_slot(void)
     dos_int i, d;
 
     player_select_draw_highlight();
+    game_ui_begin(EMPIRES_MAP);
+    game_ui_menu_bar();
+    for (i = 0; i < 4; ++i)
+        if (!game_active_session()->campaign.used_portraits[i])
+            game_ui_target(EMPIRES_CAVERN, i, g22e0[i], g22e8[i], 42, 32);
     while (1) {
         keyboard_buffer_drain();
         d = 0;
-        switch (keyboard_read_blocking_hotkeys()) {
+        int key = keyboard_read_blocking_hotkeys();
+        int chosen = game_ui_choice(key, EMPIRES_CAVERN);
+        if (chosen >= 0) {
+            player_select_clear_highlight();
+            game_active_session()->campaign.portrait = (dos_int)chosen;
+            player_select_draw_highlight();
+            key = 13;
+        }
+        switch (key) {
         case 0x14d:
         case 0x150:
             d++;
@@ -186,16 +199,12 @@ dos_int player_select_close_wipe(void)
     dos_int i;
 
     for (i = 0x98; i > 0; i--) {
-        gfx_present_sync_begin();
         gfx_wipe_rect(6, 13, 0x134, i, 6, 12);
         gfx_wipe_rect(6, i + 0xd4, 0x134, 1, 6, i + 12);
         gfx_box(6, 12, 0x134, i + 1);
-        gfx_present_sync_wait();
     }
-    gfx_present_sync_begin();
     gfx_wipe_rect(6, 0xd4, 0x134, 1, 6, 12);
     gfx_box(6, 12, 0x134, 1);
-    gfx_present_sync_wait();
     return 0;
 }
 
@@ -210,8 +219,6 @@ dos_int player_select_run(dos_int a)
     player_select_load_flags();
     resource_record_cache_reset(49);
     player_select_mark(a);
-    if (game_active_session()->campaign.portraits_used == 4)
-        gfx_present_sync_begin();
     player_select_draw_screen();
     menu_list_source_set_players();
     game_active_session()->sound.repeat_flag = 1;
@@ -230,7 +237,6 @@ dos_int player_select_run(dos_int a)
         player_select_choose_slot();
     } else {
         hud_panel_clear();
-        gfx_present_sync_wait();
         player_select_close_wipe();
         game_active_session()->campaign.portrait = 4;
     }

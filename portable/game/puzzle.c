@@ -1,6 +1,41 @@
 /* src/PUZZLE.C: Grid puzzle: dealing, placing and checking pieces. */
 #include "game.h"
 
+static void piece_origin(int row, int column, dos_int *x, dos_int *y)
+{
+    *x = column < 3 ? column * 36 + 28 : (column - 3) * 32 + 140;
+    *y = column < 3 ? row * 28 + 43 : row * 24 + 54;
+}
+
+static void puzzle_targets(const struct puzzle_state *puzzle)
+{
+    game_ui_begin(EMPIRES_PUZZLE);
+    if (puzzle->solved) {
+        game_ui_target(EMPIRES_CONTINUE, 0, 0, 188, 320, 12);
+        return;
+    }
+    if (menu_list_active()) game_ui_menu_bar();
+    for (int row = 0; row < 4; ++row)
+        for (int col = 0; col < 6; ++col) {
+            if ((puzzle->grid[row][col].kind == -1) != (puzzle->held.kind != -1)) continue;
+            dos_int x, y;
+            piece_origin(row, col, &x, &y);
+            game_ui_target(EMPIRES_PIECE, row * 6 + col, x, y, 32, 24);
+        }
+    if (puzzle->held.kind != -1 && slot_is_new_game())
+        game_ui_target(EMPIRES_ROTATE_PIECE, 0, 0, 188, 320, 12);
+}
+
+static bool choose_piece(struct puzzle_state *puzzle, dos_int *key)
+{
+    int item = game_ui_choice(*key, EMPIRES_PIECE);
+    if (item < 0) return false;
+    puzzle->row = (int8_t)(item / 6);
+    puzzle->column = (int8_t)(item % 6);
+    *key = 13;
+    return true;
+}
+
 /* ---- F_8A37 (original code at 0x8A37) ---- */
 /* F_8A37 -- clear the 4 x 6 slot grid.  Two statements, so two full address
    computations; i is si and j is di (SI is allocated before DI). */
@@ -65,6 +100,7 @@ dos_int puzzle_deal_pieces(struct game_session *game)
 /* Grid selection, piece placement, and completion state machine. */
 dos_int puzzle_run(struct puzzle_state *puzzle)
 {
+ struct game_ui prior = game_active_session()->ui;
  dos_int key,quit,redraw,flash,saved_input,saved_timer,saved_mode,saved_cursor,level,stage,saved_state;
  dos_int row,col;
  quit=0;redraw=1;flash=1;stage=0;saved_state=game_active_session()->sound.track_record;
@@ -73,6 +109,7 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
  if(slot_is_new_game()) tutorial_hint_dialog_show(8);else tutorial_hint_dialog_show(6);
  while(!quit) {
   if(puzzle->solved) {
+   puzzle_targets(puzzle);
    menu_list_disable();
    while(stage<2) {
     timer_wait_ticks(118);keyboard_buffer_drain();
@@ -83,8 +120,10 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
    quit=1;
   }
   while(puzzle->held.kind==-1&&!quit) {
+   puzzle_targets(puzzle);
    puzzle_cell_backing_swap(puzzle->row,puzzle->column,0,0);puzzle_cell_highlight_draw(puzzle->row,puzzle->column,1,0);puzzle_clear_cell(puzzle->row,puzzle->column);
    row=puzzle->row;col=puzzle->column;key=keyboard_read_blocking_hotkeys();
+   choose_piece(puzzle, &key);
    switch(key) {
    case 0x148:if(--puzzle->row<0) puzzle->row=3;break;
    case 0x150:if(++puzzle->row>=4) puzzle->row=0;break;
@@ -104,6 +143,7 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
    else puzzle_draw_piece(puzzle->grid[puzzle->row][puzzle->column],puzzle->row,puzzle->column);
   }
   while(puzzle->held.kind!=-1&&!quit) {
+   puzzle_targets(puzzle);
    if(redraw) {
     puzzle_cell_backing_swap(puzzle->row,puzzle->column,0,0);puzzle_draw_piece(puzzle->held,puzzle->row,puzzle->column);
     puzzle_cell_backing_swap(puzzle->row,puzzle->column,1,0);puzzle_cell_highlight_draw(puzzle->row,puzzle->column,flash,1);puzzle_clear_cell(puzzle->row,puzzle->column);redraw=0;
@@ -114,6 +154,8 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
    }
    if(keyboard_poll_nonblocking()) {
     row=puzzle->row;col=puzzle->column;key=keyboard_read_blocking_hotkeys();
+    bool placed_elsewhere = choose_piece(puzzle, &key) &&
+                            (row != puzzle->row || col != puzzle->column);
     switch(key) {
     case 0x148:if(--puzzle->row<0) puzzle->row=3;break;
     case 0x150:if(++puzzle->row>=4) puzzle->row=0;break;
@@ -128,7 +170,11 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
     }
     if(puzzle->held.kind!=-1) {puzzle_cell_backing_swap(row,col,0,1);puzzle_clear_cell(row,col);}
     else {
-     puzzle_cell_backing_swap(row,col,1,1);puzzle_clear_cell(row,col);
+     puzzle_cell_backing_swap(row,col,placed_elsewhere ? 0 : 1,1);puzzle_clear_cell(row,col);
+     if (placed_elsewhere) {
+      puzzle_draw_piece(puzzle->grid[puzzle->row][puzzle->column],puzzle->row,puzzle->column);
+      puzzle_clear_cell(puzzle->row,puzzle->column);
+     }
      if((puzzle->solved=(dos_char)puzzle_check_solved(puzzle))) {keyboard_buffer_drain();f9440(puzzle, stage);puzzle_draw_tray_piece(puzzle, level);sound_stop_reset();sound_cue_request(27);}
     }
     redraw=1;
@@ -137,7 +183,7 @@ dos_int puzzle_run(struct puzzle_state *puzzle)
  }
  tutorial_hint_dialog_show(7);puzzle_free_resources(puzzle);gfx_color_select(saved_input);sprite_sheet_select(saved_timer);
  if(!saved_mode) keyboard_chain_disable();
- keyboard_buffer_drain();resource_record_cache_reset(saved_state);return puzzle->solved;
+ keyboard_buffer_drain();resource_record_cache_reset(saved_state);game_active_session()->ui = prior;return puzzle->solved;
 }
 
 
@@ -199,8 +245,7 @@ dos_int puzzle_draw_piece(struct puzzle_tile r, dos_int a, dos_int b)
     dos_int u, v;
     dos_int x, y;
 
-    if (b < 3) { x = b * 36 + 28; y = a * 28 + 43; }
-    else { b -= 3; x = b * 32 + 140; y = a * 24 + 54; }
+    piece_origin(a, b, &x, &y);
     if (r.kind == -1)
         gfx_wipe_rect(x, y + 186, 32, 24, x, y);
     else {
@@ -266,8 +311,7 @@ dos_int puzzle_cell_highlight_draw(dos_int a, dos_int b, dos_int c, dos_int d)
 {
     dos_int y, w, h, old, n1, n2, n3;
     dos_int i, x;
-    if (b < 3) { x = b * 36 + 28; y = a * 28 + 43; }
-    else { b -= 3; x = b * 32 + 140; y = a * 24 + 54; }
+    piece_origin(a, b, &x, &y);
     w = 32; h = 24;
     old = cur_color_index_get();
     n1 = c ? 2 : 0;

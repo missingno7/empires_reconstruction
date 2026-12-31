@@ -20,8 +20,10 @@
 #define GFX_VRAM_H      200
 
 /* Bootstrap metrics used by the standalone debug-panel geometry fixture. */
+#ifdef EMPIRES_DEBUG_FIXTURE
 extern const uint8_t *gc0e0;
 extern dos_uint gc0e4;
+#endif
 
 /* Allocate the framebuffer and fill g3924 (src/VIDEO.C video_alloc_framebuffer:
  * w = 0x140 for display_mode 5, 0x50 for display_mode 2, 0xA0 otherwise). */
@@ -29,13 +31,6 @@ void gfx_framebuffer_init(void);
 void gfx_framebuffer_shutdown(void);
 uint8_t *gfx_framebuffer(void);       /* row 0; rows are contiguous, gfx_row_bytes() apart */
 dos_int gfx_row_bytes(void);          /* current row stride, set by the last gfx_framebuffer_init() */
-
-/* Host-present synchronization for event-driven legacy animations. */
-void gfx_present_sync_set_enabled(bool enabled);
-void gfx_present_sync_begin(void);
-void gfx_present_sync_wait(void);
-bool gfx_present_sync_requested(void);
-void gfx_present_sync_ack(uint32_t generation);
 
 /* ---- primitives, 1:1 with include/VIDEO.H ---- */
 void gfx_box(dos_int x, dos_int y, dos_int w, dos_int h);                       /* present rect to VRAM */

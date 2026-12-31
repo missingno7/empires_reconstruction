@@ -16,6 +16,7 @@ typedef dos_int (*menu_row_callback_fn)(void);
 
 void menu_loop_run(dos_int initial)
 {
+    struct game_ui prior = game_active_session()->ui;
     struct dialog_state *dialog = &game_active_session()->dialog;
     dos_int outer, state, oldselected;
     struct gc0fe_record *p;
@@ -38,6 +39,10 @@ void menu_loop_run(dos_int initial)
         p = &game_active_session()->menu.catalog->records[selected];
         menu_list_draw(selected);
         dialog_draw_panel(p);
+        game_ui_begin(EMPIRES_OPEN_MENU);
+        game_ui_menu_bar();
+        for (int entry = 0; entry < p->count; ++entry)
+            game_ui_target(EMPIRES_MENU_ROW, entry, dialog->x + 4, entry * 10 + 17, dialog->width - 10, 10);
         cleared = 0;
         row = 0;
         done = 0;
@@ -46,6 +51,8 @@ void menu_loop_run(dos_int initial)
             gfx_fill_rect(dialog->x + 4, row * 10 + 17, dialog->width - 10, 10);
             gfx_box(dialog->x + 4, row * 10 + 17, dialog->width - 10, 10);
             key = keyboard_read_blocking_hotkeys();
+            int chosen = game_ui_choice(key, EMPIRES_MENU_ROW);
+            if (chosen >= 0) { row = (dos_int)chosen; key = 13; }
             switch (key) {
             case 0x148: if (--row < 0) row = p->count - 1; break;
             case 0x150: if (++row >= p->count) row = 0; break;
@@ -88,4 +95,5 @@ void menu_loop_run(dos_int initial)
     ui_overlay_hide();
     if (!outer) keyboard_chain_disable();
     keyboard_buffer_drain();
+    game_active_session()->ui = prior;
 }

@@ -13,7 +13,9 @@
 #include "trace.h"
 
 /* Published only for the standalone debug geometry fixture. */
+#ifdef EMPIRES_DEBUG_FIXTURE
 dos_int dialog_box_w;
+#endif
 
 /* ---- F_7D91 (original code at 0x7D91) ---- */
 dos_int dialog_draw_panel(struct gc0fe_record *p)
@@ -188,8 +190,9 @@ void dialog_layout(struct dialog *p)
     }
     if (game_active_session()->dialog.width < d) game_active_session()->dialog.width = d;
     game_active_session()->dialog.width += 10;
-    if (game_is_standalone() && gc0e0)
-        dialog_box_w = game_active_session()->dialog.width;
+#ifdef EMPIRES_DEBUG_FIXTURE
+    dialog_box_w = game_active_session()->dialog.width;
+#endif
     if ((game_active_session()->dialog.x = p->cx) == -1) game_active_session()->dialog.x = (0x140 - game_active_session()->dialog.width) / 2;
     if ((game_active_session()->dialog.y = p->cy) == -1) game_active_session()->dialog.y = (0xc8 - game_active_session()->dialog.height) / 2;
     game_active_session()->dialog.title_x = (game_active_session()->dialog.width - 2 - w1) / 2 + game_active_session()->dialog.x;
@@ -350,6 +353,19 @@ static dos_char *dialog_button_str_text(void)
     }
 }
 
+void game_ui_dialog(int kind)
+{
+    const struct dialog_state *dialog = &game_active_session()->dialog;
+    game_ui_begin(EMPIRES_DIALOG);
+    if (kind >= 4) {
+        for (int i = 0; i < (kind == 4 ? 1 : 2); ++i)
+            game_ui_target(EMPIRES_DIALOG_BUTTON, i, dlg_x(i), dlg_y(i), dlg_w(i), dlg_rows(i));
+    } else if (dialog->footer) {
+        game_ui_target(EMPIRES_CONTINUE, 0, dialog->footer_x, dialog->footer_y,
+                       text_line_width(dialog_button_str_text()), 10);
+    }
+}
+
 void dialog_draw(struct dialog *p, dos_int first)
 {
     dos_int a, b, x, w, h;
@@ -407,6 +423,7 @@ void dialog_draw(struct dialog *p, dos_int first)
 /* ---- F_86C9 (original code at 0x86C9) ---- */
 dos_int dialog_run(struct dialog *p)
 {
+    struct game_ui prior = game_active_session()->ui;
     dos_int a, b, c;
     dos_int i, n;
 
@@ -421,8 +438,11 @@ dos_int dialog_run(struct dialog *p)
     keyboard_buffer_drain();
     i = p->initial;
     dialog_draw(p, 1);
+    game_ui_dialog(p->kind);
     while (!n) {
         c = keyboard_read_blocking_hotkeys();
+        int chosen = game_ui_choice(c, EMPIRES_DIALOG_BUTTON);
+        if (p->kind == 7 && chosen >= 0) c = chosen ? 'y' : 'n';
         switch (p->kind) {
         case 1:
             switch (c) {
@@ -475,12 +495,14 @@ dos_int dialog_run(struct dialog *p)
     ui_overlay_hide();
     if (!a) keyboard_chain_disable();
     keyboard_buffer_drain();
+    game_active_session()->ui = prior;
     return i;
 }
 
 /* ---- F_880A (original code at 0x880A) ---- */
 dos_int dialog_list_run(struct input *p)
 {
+    struct game_ui prior = game_active_session()->ui;
     struct dialog v;
     dos_int outer, state, first, done, key;
     dos_int selected, direction;
@@ -495,8 +517,14 @@ dos_int dialog_list_run(struct input *p)
         else { if (selected < p->count - 1) v.kind = 5; else v.kind = 6; direction = v.initial = 1; }
         v.text = p->records[selected];
         dialog_draw(&v, first); first = 0; done = 0;
+        game_ui_dialog(v.kind);
         while (!done) {
             key = keyboard_read_blocking_hotkeys();
+            int chosen = game_ui_choice(key, EMPIRES_DIALOG_BUTTON);
+            if (chosen >= 0) {
+                if (chosen != direction) { dialog_fill_box(direction); direction = (dos_int)chosen; dialog_fill_box(direction); }
+                key = 13;
+            }
             switch (key) {
             case 9: case 0x148: case 0x14b: case 0x14d: case 0x150:
                 if (selected > 0) { dialog_fill_box(direction); direction = !direction; dialog_fill_box(direction); }
@@ -521,5 +549,6 @@ dos_int dialog_list_run(struct input *p)
         }
     }
     dialog_restore_screen(); if (state) menu_list_enable(); sound_request_count_dec(); ui_overlay_hide(); if (!outer) keyboard_chain_disable(); keyboard_buffer_drain();
+    game_active_session()->ui = prior;
     if (selected < 0) return 0; else return 1;
 }

@@ -16,7 +16,6 @@
  */
 #include "game.h"
 #include "gfx_tween.h"
-#include "port_debug.h"
 #include "raycast.h"
 #include "game_wait.h"
 
@@ -196,7 +195,6 @@ dos_int chapter_map_sprites_wipe(void)
 dos_int level_chapter_driver(struct game_session *game)
 {
     dos_int i;
-    gfx_tween_scene_reset();
     menu_list_disable(); hud_panel_clear();
     game->board.room_index = game->surface.queue_dirty = game->raycast.active = 0;
     game->player.last_actor_contact = 1; game->surface.clip_top = game->surface.clip_left_pair = 0; game->surface.clip_bottom = 0x1e8; game->surface.clip_right_pair = 160;
@@ -304,6 +302,7 @@ dos_int level_run_loop(struct game_session *game)
     dos_int key, hit, last, remaining, ended, delay, hurt, once;
     dos_int i, direction;
 
+    game_ui_chamber();
     game->board.chapter_actor = hurt = delay = ended = last = game->raycast.active = 0;
     once = game->board.chapter_switch = game->surface.queue_dirty = 1;
     remaining = 2;
@@ -338,11 +337,6 @@ dos_int level_run_loop(struct game_session *game)
             game->surface.queue_dirty = 0; key = keyboard_read_blocking_hotkeys();
             if (key == 13) hud_tab_next(); else if (key == 27) player_select_restart_confirm();
             game->surface.queue_dirty = 1;
-        }
-        if (game_is_standalone() && port_debug_take_complete_chamber_request()) {
-            level_exit_transition_run(game);
-            game->surface.queue_dirty = 0;
-            return 1;
         }
         game->surface.dirty_next = game->archive.record; board_redraw_view(); sprite_table_wipe_active();
         if (game->raycast.active) sprite_slots_redraw();

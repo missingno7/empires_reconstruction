@@ -28,9 +28,6 @@
 #include "sound_driver_internal.h"
 #include "sync.h"
 #include "trace.h" /* a defensive iteration cap tripping is worth a trace line -- see the two "GUARD HIT" call sites below */
-#include "audio.h" /* Milestone F: the four sound_backend_* hooks below also
-                     * forward to the PCM mixer -- see their bodies and
-                     * audio.h's header comment for the timeline scheme. */
 
 /* ===========================================================================
  * Command-stream memory (sound.h) and event log
@@ -142,9 +139,7 @@ static void publish_backend_write(int kind, uint16_t a, uint16_t b)
 {
     struct game_session *game = game_active_session();
     event_log_push(kind, a, b);
-    if (game_is_standalone())
-        audio_mixer_push_event_from(kind, game->clock.ticks, a, b, game->sound.origin);
-    else if (game->sound.write_sink)
+    if (game->sound.write_sink)
         game->sound.write_sink(game->sound.cue_context, kind, a, b,
                                game->sound.origin == SOUND_ORIGIN_EFFECTS);
 }

@@ -18,11 +18,12 @@
 #include <iostream>
 #ifdef EMPIRES_TOUCH_PROOF
 #include <fstream>
+#include <map>
 #endif
 
 namespace empires {
 namespace {
-enum Key { up, down, left, right, accept, cancel, use, erase, jump, yes, no, rotate, key_count };
+enum Key { up, down, left, right, accept, cancel, use, erase, jump, yes, no, key_count };
 using Input = def::sdl::Actions<Key, key_count>;
 using Control = Input::Control;
 constexpr def::sdl::Directions<Key> directions{left, right, up, down};
@@ -38,12 +39,11 @@ constexpr std::array<def::sdl::ActionBinding, key_count> bindings{{
     {"Jump", SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_GAMEPAD_BUTTON_SOUTH},
     {"Yes", SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
     {"No", SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
-    {"Rotate", SDL_SCANCODE_UNKNOWN},
 }};
-constexpr std::array<Control, 8> controls{directions, use, jump, accept, cancel, yes, no, rotate};
-constexpr std::array labels{"Use", "Jump", "Enter", "Esc", "Yes", "No", "Rotate"};
-constexpr std::string_view characters = "abcdefghijklmnopqrstuvwxyz0123456789 ";
-constexpr int key_chars = int(characters.size());
+constexpr std::array<Control, 3> controls{directions, use, jump};
+constexpr std::array labels{"Use", "Jump"};
+constexpr std::array<std::string_view, 5> key_rows{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", " "};
+constexpr std::array<std::string_view, 4> key_commands{"Space", "Del", "OK", "Esc"};
 constexpr def::PauseReasons focus_pause = 1, system_pause = 2, menu_pause = 4, player_pause = 8;
 
 struct Options {
@@ -99,7 +99,9 @@ class Host {
     fs::path config_path_;
     def::sdl::Display display_;
     def::Diagnostics stats_;
-    def::sdl::FramePresenter presenter_{display_.renderer(), def::FrameAlignment::pixel, &stats_};
+    def::sdl::Picture picture_{display_.renderer()};
+    def::sdl::BitmapOverlay overlay_;
+    def::FrameBounds picture_bounds_;
     def::sdl::SoundOutput output_{def::sdl::SoundOutputConfig{{int(pcm_rate), 1}, 2400, 480}};
     def::sdl::Lifecycle life_{output_};
     def::Clock clock_{pit_rate, tick_cycles};
@@ -110,10 +112,15 @@ class Host {
     std::vector<empires_action> actions_;
     def::Menu menu_;
     def::Canvas8 canvas_{&def::font8};
-    def::VirtualKeyGrid keyboard_{key_chars + 3, 10};
     def::Box safe_, keyboard_area_;
     std::optional<def::TouchLayout> touch_;
-    bool name_entry_{}, done_{};
+    std::span<const empires_target> targets_;
+    enum empires_screen screen_ = EMPIRES_TITLE;
+    enum empires_screen laid_out_ = EMPIRES_TITLE;
+    def::FrameScale scale_ = def::FrameScale::fit;
+    std::optional<std::pair<Uint64, unsigned>> dragged_piece_;
+    std::optional<std::pair<def::FramePoint, unsigned>> puzzle_drop_;
+    bool touch_layout_{}, remove_layout_{}, done_{};
     unsigned frames_{};
     Session& game_;
     Saves& saves_;
@@ -134,7 +141,6 @@ class Host {
         }
         if (input_.pressed(yes)) tap(EMPIRES_TEXT, 'y');
         if (input_.pressed(no)) tap(EMPIRES_TEXT, 'n');
-        if (input_.pressed(rotate)) tap(EMPIRES_TEXT, 'f');
         input_.consume();
     }
 
@@ -185,10 +191,60 @@ class Host {
         menu_rows();
     }
 
-    void key_cell(int index)
+    bool name_entry() const { return screen_ == EMPIRES_NAME_ENTRY; }
+    bool chamber_controls() const { return config_.touch && screen_ == EMPIRES_CHAMBER; }
+
+    std::optional<std::size_t> remove_action() const
     {
-        if (index < key_chars) tap(EMPIRES_TEXT, static_cast<std::uint8_t>(characters[index]));
-        else tap(index == key_chars ? EMPIRES_BACKSPACE : index == key_chars + 1 ? EMPIRES_ACCEPT : EMPIRES_CANCEL);
+        const auto button = std::ranges::find(targets_, EMPIRES_REMOVE_SLOT, &empires_target::kind);
+        return button == targets_.end() ? std::optional<std::size_t>{} : std::size_t(button - targets_.begin());
+    }
+
+    def::Box remove_box() const { return {safe_.w / 2 - 68, safe_.h - 30, 136, 26}; }
+    def::Box rotate_box() const
+    {
+        return {int(picture_bounds_.x + picture_bounds_.w) - 84,
+                int(picture_bounds_.y + picture_bounds_.h) - 22, 80, 20};
+    }
+
+    def::Box keyboard_row(std::size_t row, int columns) const
+    {
+        const auto row_h = keyboard_area_.h / int(key_rows.size());
+        const auto row_w = row == key_rows.size() - 1 ? keyboard_area_.w : keyboard_area_.w * columns / 10;
+        return {keyboard_area_.x + (keyboard_area_.w - row_w) / 2,
+                keyboard_area_.y + int(row) * row_h, row_w, row_h};
+    }
+
+    void key_cell(std::size_t row, int index)
+    {
+        if (row < key_rows.size() - 1) tap(EMPIRES_TEXT, static_cast<std::uint8_t>(key_rows[row][index]));
+        else {
+            constexpr std::array actions{EMPIRES_USE, EMPIRES_BACKSPACE, EMPIRES_ACCEPT, EMPIRES_CANCEL};
+            tap(actions[index]);
+        }
+    }
+
+    std::optional<std::size_t> hit_target(int x, int y) const
+    {
+        const auto point = picture_bounds_.point(320, 200, float(x), float(y));
+        if (!point || point->x < 0 || point->y < 0 || point->x >= 320 || point->y >= 200) return {};
+        return hit_target(*point);
+    }
+
+    std::optional<std::size_t> hit_target(def::FramePoint point) const
+    {
+        if (point.x < 0 || point.y < 0 || point.x >= 320 || point.y >= 200) return {};
+        for (std::size_t i = 0; i < targets_.size(); ++i) {
+            const auto& t = targets_[i];
+            if (def::Box{t.x, t.y, t.width, t.height}.contains(int(point.x), int(point.y))) return i;
+        }
+        return {};
+    }
+
+    void choose(std::size_t target)
+    {
+        if (std::ranges::none_of(actions_, [](auto action) { return action.kind == EMPIRES_TARGET; }))
+            actions_.push_back({EMPIRES_TARGET, true, static_cast<std::uint8_t>(target)});
     }
 
     void pointer(const def::sdl::Pointer& p)
@@ -197,12 +253,41 @@ class Host {
         if (p.finger && p.phase == Phase::down) config_.touch = true;
         if (menu_.is_open()) {
             if (p.phase == Phase::down) menu_result(menu_.tap(p.x, p.y));
-        } else if (config_.touch && p.phase == Phase::down && settings_box().contains(p.x, p.y)) {
-            toggle_menu();
-        } else if (config_.touch && name_entry_) {
-            if (p.phase == Phase::down)
-                if (const auto cell = keyboard_.hit(keyboard_area_, p.x, p.y, 2)) key_cell(*cell);
-        } else if (config_.touch && touch_) {
+            return;
+        }
+        if (pauses_) return;
+        if (p.phase == Phase::down && remove_box().contains(p.x, p.y)) {
+            if (const auto remove = remove_action()) { choose(*remove); return; }
+        }
+        if (p.phase == Phase::down && config_.touch && screen_ == EMPIRES_PUZZLE && rotate_box().contains(p.x, p.y)) {
+            const auto rotate = std::ranges::find(targets_, EMPIRES_ROTATE_PIECE, &empires_target::kind);
+            if (rotate != targets_.end()) { choose(std::size_t(rotate - targets_.begin())); return; }
+        }
+        if (config_.touch && screen_ == EMPIRES_TITLE && p.phase == Phase::down && settings_box().contains(p.x, p.y)) {
+            toggle_menu(); return;
+        }
+        if (config_.touch && name_entry() && p.phase == Phase::down) {
+            for (std::size_t row = 0; row < key_rows.size(); ++row) {
+                const int columns = int(row == key_rows.size() - 1 ? key_commands.size() : key_rows[row].size());
+                if (auto key = def::VirtualKeyGrid(columns, columns).hit(keyboard_row(row, columns), p.x, p.y, 2))
+                    key_cell(row, *key);
+            }
+            return;
+        }
+        if (dragged_piece_ && dragged_piece_->first == p.id && (p.phase == Phase::cancel || p.phase == Phase::up)) {
+            const auto point = picture_bounds_.point(320, 200, float(p.x), float(p.y));
+            if (p.phase == Phase::up && point) puzzle_drop_ = {*point, dragged_piece_->second};
+            dragged_piece_.reset();
+            return;
+        }
+        if (p.phase == Phase::down)
+            if (const auto target = hit_target(p.x, p.y)) {
+                if (targets_[*target].kind == EMPIRES_PIECE) dragged_piece_ = {p.id, targets_[*target].item};
+                choose(*target);
+                return;
+            }
+        if (screen_ == EMPIRES_OPEN_MENU && p.phase == Phase::down) tap(EMPIRES_CANCEL);
+        if (chamber_controls() && touch_) {
             const auto home = def::touch::circle_in(touch_->screen(0));
             input_.pointer(p, *touch_, controls, def::sdl::StickArea{0, def::touch::thumb_side(safe_, home.x), home.radius});
             edges();
@@ -214,8 +299,13 @@ class Host {
         const auto type = def::sdl::app_event(e.type);
         if (type == def::sdl::AppEvent::quit) { done_ = true; return; }
         const auto lifecycle = def::sdl::Lifecycle::transition(type, pauses_, focus_pause, system_pause);
-        if (lifecycle.release_input) { input_.clear(); edges(); }
-        if (lifecycle.redraw) { presenter_.invalidate(); sync_pause(); }
+        if (lifecycle.release_input) {
+            dragged_piece_.reset();
+            puzzle_drop_.reset();
+            input_.clear();
+            edges();
+        }
+        if (lifecycle.redraw) { picture_.invalidate(); overlay_.invalidate(); sync_pause(); }
         if (const auto p = def::sdl::pointer(display_.renderer(), e)) { pointer(*p); return; }
         const int device = pads_.route(e);
         if ((e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F10 && !e.key.repeat) ||
@@ -255,7 +345,7 @@ class Host {
                                 static_cast<std::uint8_t>(e.key.scancode - SDL_SCANCODE_F1 + 1)});
         } else {
             input_.event(e, device);
-            if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat && name_entry_ && e.key.scancode == SDL_SCANCODE_BACKSPACE)
+            if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat && name_entry() && e.key.scancode == SDL_SCANCODE_BACKSPACE)
                 tap(EMPIRES_BACKSPACE);
             edges();
         }
@@ -265,20 +355,37 @@ class Host {
 
     void touch_layout(def::Box screen, def::FrameScale scale)
     {
-        if (safe_ == screen && touch_) return;
+        const bool remove = remove_action().has_value();
+        if (safe_ == screen && touch_ && laid_out_ == screen_ && touch_layout_ == config_.touch &&
+            remove_layout_ == remove && scale_ == scale) return;
+        laid_out_ = screen_;
+        touch_layout_ = config_.touch;
+        remove_layout_ = remove;
+        scale_ = scale;
         safe_ = screen;
         if (safe_.w <= 0 || safe_.h <= 0) return;
         input_.cancel_pointers();
         edges();
-        const auto picture = def::fit_frame(screen, 320, 200, 1, scale);
-        constexpr std::array size{.17f, .20f, .16f, .16f, .16f, .16f, .16f};
+        def::Box available = screen;
+        const int keyboard_height = std::min(screen.h / 3, screen.w / 4);
+        if (config_.touch && name_entry()) available.h -= keyboard_height + 6;
+        if (remove) available.h -= 34;
+        if (chamber_controls()) {
+            const int gutter = std::min(screen.w / 6, screen.h / 5);
+            available.x += gutter;
+            available.w -= gutter * 2;
+        }
+        picture_bounds_ = def::project_frame(available, 320, 200, 1, scale, def::FrameAlignment::pixel);
+        const auto picture = def::fit_frame(available, 320, 200, 1, scale);
+        constexpr std::array size{.15f, .17f};
         auto boxes = def::touch::thumb_controls(screen, picture, size);
-        const int side = std::min(screen.w, screen.h) / 4;
+        const int side = std::min(screen.w, screen.h) / 5;
         boxes.insert(boxes.begin(), {8, screen.h - side - 8, side, side});
         touch_.emplace(screen, std::move(boxes));
         touch_->project(screen, 1);
-        const int keyboard_height = std::min(screen.h / 2, screen.w / 3);
-        keyboard_area_ = {4, screen.h - keyboard_height - 4, screen.w - 8, keyboard_height};
+        const int keyboard_width = std::min(screen.w - 8, screen.h * 2);
+        keyboard_area_ = {(screen.w - keyboard_width) / 2, screen.h - keyboard_height - 4,
+                          keyboard_width, keyboard_height};
         canvas_.resize(screen.w, screen.h);
     }
 
@@ -302,15 +409,19 @@ class Host {
             if (style.touch) style.pixels_per_mm = def::sdl::touch_pixels_per_mm(display_.window());
             menu_.layout(safe_, style);
             canvas_.paint(menu_.draw(safe_, "Ancient Empires"));
+        } else if (remove_action()) {
+            button(remove_box(), "Remove player");
         } else if (config_.touch) {
-            button(settings_box(), "Settings");
-            if (name_entry_) {
-                for (int i = 0; i < keyboard_.count(); ++i) {
-                    const auto label = i < key_chars ? characters.substr(i, 1) :
-                        i == key_chars ? "Del" : i == key_chars + 1 ? "OK" : "Esc";
-                    button(keyboard_.cell(keyboard_area_, i, 2), label == " " ? "Space" : label);
+            if (screen_ == EMPIRES_TITLE) button(settings_box(), "Settings");
+            if (name_entry()) {
+                for (std::size_t row = 0; row < key_rows.size(); ++row) {
+                    const bool commands = row == key_rows.size() - 1;
+                    const int columns = int(commands ? key_commands.size() : key_rows[row].size());
+                    const def::VirtualKeyGrid grid(columns, columns);
+                    for (int i = 0; i < columns; ++i)
+                        button(grid.cell(keyboard_row(row, columns), i, 2), commands ? key_commands[i] : key_rows[row].substr(i, 1));
                 }
-            } else if (touch_) {
+            } else if (chamber_controls() && touch_) {
                 auto stick = input_.stick_view();
                 if (!stick.active && stick.radius == 0) {
                     const auto home = def::touch::circle_in(touch_->screen(0));
@@ -318,40 +429,65 @@ class Host {
                 }
                 canvas_.paint(def::touch::stick_drawing(stick));
                 for (std::size_t i = 0; i < labels.size(); ++i) button(touch_->screen(i + 1), labels[i]);
+            } else if (screen_ == EMPIRES_PUZZLE) {
+                for (const auto& target : targets_)
+                    if (target.kind == EMPIRES_ROTATE_PIECE)
+                        button(rotate_box(), "Rotate");
             }
         } else if (pauses_ & player_pause) {
             button({safe_.w / 2 - 48, 4, 96, 26}, "Paused");
         }
         const auto layer = canvas_.publish();
-        if (!presenter_.bitmap(&layer)) throw std::runtime_error(SDL_GetError());
+        if (!overlay_.draw(display_.renderer(), safe_.w, safe_.h, layer)) throw std::runtime_error(SDL_GetError());
+    }
+
+    void draw_game()
+    {
+        int w{}, h{};
+        const auto renderer = display_.renderer();
+        if (!SDL_GetCurrentRenderOutputSize(renderer, &w, &h) || w <= 0 || h <= 0) return;
+        touch_layout({0, 0, w, h}, config_.integer_scale ? def::FrameScale::integer : def::FrameScale::fit);
+        const auto frame = game_.picture();
+        picture_.upload_xrgb(frame.width, frame.height, frame.xrgb, def::Filter::Nearest, false, frame.serial);
+        const SDL_FRect destination{picture_bounds_.x, picture_bounds_.y, picture_bounds_.w, picture_bounds_.h};
+        if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||
+            !SDL_RenderTexture(renderer, picture_.get(), nullptr, &destination)) throw std::runtime_error(SDL_GetError());
+        overlay();
+    }
+
+    void advance_game(std::uint32_t tick)
+    {
+#ifdef EMPIRES_TOUCH_PROOF
+        const auto& publication = game_.advance(tick, actions_, [&](const auto& f) { inspect(f); });
+#else
+        const auto& publication = game_.advance(tick, actions_);
+#endif
+        actions_.clear();
+        if (screen_ != publication.screen) {
+            input_.cancel_pointers();
+            edges();
+            dragged_piece_.reset();
+            puzzle_drop_.reset();
+            screen_ = publication.screen;
+        }
+        targets_ = {publication.targets, publication.target_count};
+        if (puzzle_drop_) {
+            const auto [point, from] = *puzzle_drop_;
+            if (const auto target = hit_target(point); target && targets_[*target].kind == EMPIRES_PIECE &&
+                targets_[*target].item != from) choose(*target);
+            puzzle_drop_.reset();
+        }
+        if (!mute_ && !output_.push(game_.audio.render(publication.wait.tick)) && output_.available())
+            throw std::runtime_error(SDL_GetError());
+        persist_saves(game_, saves_);
+        done_ = publication.status == EMPIRES_FINISHED;
     }
 
     void frame(std::uint64_t elapsed, bool draw = true)
     {
-        if (!pauses_) {
-            const auto tick = static_cast<std::uint32_t>(clock_.advance_ns(elapsed));
-#ifdef EMPIRES_TOUCH_PROOF
-            const auto& publication = game_.advance(tick, actions_, [&](const auto& f) { inspect(f); });
-#else
-            const auto& publication = game_.advance(tick, actions_);
-#endif
-            actions_.clear();
-            if (name_entry_ != publication.name_entry) {
-                input_.cancel_pointers();
-                edges();
-                name_entry_ = publication.name_entry;
-            }
-            if (!mute_ && !output_.push(game_.audio.render(publication.wait.tick)) && output_.available())
-                throw std::runtime_error(SDL_GetError());
-            persist_saves(game_, saves_);
-            done_ = publication.status == EMPIRES_FINISHED;
-        }
+        if (!pauses_) advance_game(static_cast<std::uint32_t>(clock_.advance_ns(elapsed)));
         if (!draw) return;
-        const auto scale = config_.integer_scale ? def::FrameScale::integer : def::FrameScale::fit;
-        if (!presenter_.draw(game_.picture(), def::Filter::Nearest, scale)) return;
-        int w{}, h{};
-        if (SDL_GetCurrentRenderOutputSize(display_.renderer(), &w, &h)) touch_layout({0, 0, w, h}, scale);
-        if (w && h) overlay();
+        draw_game();
         if (!display_.present()) throw std::runtime_error(SDL_GetError());
         if (frames_ && --frames_ == 0) done_ = true;
     }
@@ -389,6 +525,7 @@ public:
     }
 #ifdef EMPIRES_TOUCH_PROOF
     void prove_touch(const fs::path& out);
+    void prove_puzzle(const fs::path& out, std::istream& tape, unsigned stop);
 #endif
 };
 }
@@ -400,17 +537,23 @@ int main(int argc, char** argv)
         using namespace empires;
 #ifdef EMPIRES_TOUCH_PROOF
         const auto opt = arguments(1, argv);
-        if (argc != 3) throw std::invalid_argument("Expected ASSETS CAPTURE_DIR");
+        if (argc != 3 && argc != 4) throw std::invalid_argument("Expected ASSETS CAPTURE_DIR [PUZZLE_ACTIONS]");
         def::sdl::Runtime sdl{SDL_INIT_VIDEO | SDL_INIT_AUDIO, "Ancient Empires touch proof"};
         const fs::path out(argv[2]);
         fs::create_directories(out);
         Saves saves(out / "saves", {});
-        const Saves::Payload empty{};
-        Session game({argv[1], 0, empty.data(), empty.data(), EMPIRES_SPEAKER, false});
+        std::ifstream tape;
+        unsigned seed = 0, stop = 0;
+        if (argc == 4) {
+            tape.open(argv[3]);
+            if (!(tape >> seed >> stop)) throw std::runtime_error("Invalid puzzle tape");
+        }
+        Session game({argv[1], static_cast<std::uint16_t>(seed), nullptr, nullptr, EMPIRES_SPEAKER, false});
         Settings config;
         config.touch = true;
         Host host(config, out / "empires.json", game, saves, opt);
-        host.prove_touch(out);
+        if (argc == 4) host.prove_puzzle(out, tape, stop);
+        else host.prove_touch(out);
 #else
         const auto opt = arguments(argc, argv);
         if (opt.help) {

@@ -1,0 +1,32 @@
+--- a/include/definitive/touch_stick_draw.hpp
++++ b/include/definitive/touch_stick_draw.hpp
+@@ -50,13 +50,13 @@
+         if (!view.active) {
+             const int x = int(std::lround(view.x * scale)), y = int(std::lround(view.y * scale));
+             const int size = std::max(2, int(view.radius * scale / 8));
+-            const int far = int(view.radius * scale / 2);
++            const int offset = int(view.radius * scale / 2);
+             const auto color = tint(115, 0x9fb5c5);
+             for (int i = 0; i < size; ++i) {
+-                result.push_back({UiDraw::Kind::fill, {x - i, y - far + i, 2 * i + 1, 1}, color});
+-                result.push_back({UiDraw::Kind::fill, {x - i, y + far - i, 2 * i + 1, 1}, color});
+-                result.push_back({UiDraw::Kind::fill, {x - far + i, y - i, 1, 2 * i + 1}, color});
+-                result.push_back({UiDraw::Kind::fill, {x + far - i, y - i, 1, 2 * i + 1}, color});
++                result.push_back({UiDraw::Kind::fill, {x - i, y - offset + i, 2 * i + 1, 1}, color});
++                result.push_back({UiDraw::Kind::fill, {x - i, y + offset - i, 2 * i + 1, 1}, color});
++                result.push_back({UiDraw::Kind::fill, {x - offset + i, y - i, 1, 2 * i + 1}, color});
++                result.push_back({UiDraw::Kind::fill, {x + offset - i, y - i, 1, 2 * i + 1}, color});
+             }
+         }
+     }
+--- a/src/pack.cpp
++++ b/src/pack.cpp
+@@ -60,7 +60,7 @@
+ fs::path local_file(const fs::path& directory, const std::string& name, std::string_view extension) {
+     if (name.empty() || name.find_first_of("\\:\0", 0, 3) != name.npos)
+         throw std::runtime_error("expected a relative media path");
+-    const auto relative = fs::u8path(name);
++    const auto relative = fs::path(std::u8string(name.begin(), name.end()));
+     if (relative.has_root_path() || relative.extension() != extension)
+         throw std::runtime_error("unexpected media path or extension");
+     for (const auto& part : relative)

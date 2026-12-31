@@ -60,6 +60,7 @@ dos_int options_toggle_sound(void)
 
 dos_int slot_backup_list_show(void)
 {
+    struct game_ui prior = game_active_session()->ui;
     dos_int height;
     dos_int i, y;
 
@@ -70,13 +71,16 @@ dos_int slot_backup_list_show(void)
     for (i = 0, y = 0; i < 10; i++, y += height + 1)
         slot_row_draw(&game_active_session()->slots.transfer[i], y + 52, 0);
     gfx_box(8, 0, 304, 200);
+    game_ui_dialog(dialog_slot_backup_list.kind);
     do { i = keyboard_read_blocking_hotkeys(); } while (i != 27 && i != 13);
     dialog_restore_screen();
+    game_active_session()->ui = prior;
     return 0;
 }
 
 dos_int slot_list_show(void)
 {
+    struct game_ui prior = game_active_session()->ui;
     dos_int height;
     dos_int i, y;
 
@@ -87,7 +91,9 @@ dos_int slot_list_show(void)
     for (i = 0, y = 0; i < 10; i++, y += height + 1)
         slot_row_draw(&game_active_session()->slots.active[i], y + 52, 1);
     gfx_box(8, 0, 304, 200);
+    game_ui_dialog(dialog_slot_list.kind);
     do { i = keyboard_read_blocking_hotkeys(); } while (i != 27 && i != 13);
     dialog_restore_screen();
+    game_active_session()->ui = prior;
     return 0;
 }

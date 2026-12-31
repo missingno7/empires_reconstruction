@@ -47,7 +47,6 @@
 #include "game.h"
 #include "raycast.h"
 #include "gfx_tween.h"
-#include "port_debug.h"
 #include "trace.h"
 
 /* ---- F_3A75 (original code at 0x3A75) ---- */
@@ -86,22 +85,6 @@ dos_int turn_loop_run(struct game_session *game)
             if (key == 0xd) hud_tab_next();
             else if (key == 0x1b) player_select_restart_confirm();
             game->surface.queue_dirty = 1;
-        }
-        if (game_is_standalone() && port_debug_take_complete_chamber_request()) {
-            game->surface.queue_dirty = 0;
-            return 1;
-        }
-        if (game_is_standalone() && port_debug_take_collect_all_pieces_request()) {
-            /* Match the sixth artifact pickup: puzzle_deal_pieces() adds two
-             * pieces per artifact, and a full deal enters the same animated
-             * scroll/puzzle path as the real final pickup. */
-            while (game->puzzle.pieces < 0xc)
-                game->board.place_puzzle_marker = puzzle_deal_pieces(game);
-            game->board.place_puzzle_marker = 1;
-            game->surface.dirty_next = game->archive.record;
-            sprite_draw_cursor();
-            rect_queue_flush();
-            board_scroll_transition(game);
         }
         game->surface.dirty_next = game->archive.record;
         if ((obj = rect_table_hit_id((game->player.x >> 1) + 1, game->player.y + 1, 14, 0x27)) != 0 && obj != lastobj) {
@@ -502,9 +485,9 @@ dos_int level_driver_run(struct game_session *game)
     EMPIRES_TRACE("level_driver_run node=%d", game->campaign.node);
     dos_int r;
 
-    gfx_tween_scene_reset();
     menu_backdrop_paint();
     menu_list_source_set_default();
+    game_ui_chamber();
     game->player.x = game->board.layout.start_x;
     game->player.x <<= 1;
     game->player.x = ((game->player.x + 3) >> 2) << 2;
@@ -657,6 +640,8 @@ void game_run(struct game_session *game)
     dos_int s, d;                           /* si, di */
     jmp_buf abort_target;
 
+    game_ui_begin(EMPIRES_TITLE);
+    game_ui_target(EMPIRES_CONTINUE, 0, 0, 0, 320, 200);
     if (intro_run_chapter() == -1) return;
     hud_arena_init();
     game->campaign.abort_target = &abort_target;

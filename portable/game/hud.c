@@ -1,6 +1,5 @@
 /* src/HUD.C: HUD panel, tabs, scrolling and the energy meter. */
 #include "game.h"
-#include "port_debug.h"
 
 /* ---- F_6FC3 (original code at 0x6FC3) ---- */
 dos_int hud_panel_clear(void) { game_active_session()->hud.prompt_kind = 0; return 0; }
@@ -168,14 +167,23 @@ dos_int hud_tab_next(void)
 
 
 /* ---- F_7298 (original code at 0x7298) ---- */
+enum { tool_x = 0x98, tool_y = 0xa6, tool_w = 0x2c, tool_h = 0x1c };
+
+void game_ui_chamber(void)
+{
+    game_ui_begin(EMPIRES_CHAMBER);
+    game_ui_menu_bar();
+    game_ui_target(EMPIRES_HUD_TOOL, 0, tool_x, tool_y, tool_w, tool_h);
+}
+
 void hud_tab_draw()
 {
     struct hud_state *hud = &game_active_session()->hud;
-    gfx_blit_bitmap(0x98, 0xa6, (const uint8_t *)(hud->icons + ((dos_uint *)(hud->icons + 6))[hud->tab] + 2));
+    gfx_blit_bitmap(tool_x, tool_y, (const uint8_t *)(hud->icons + ((dos_uint *)(hud->icons + 6))[hud->tab] + 2));
     if (hud->tab == 2)
         gfx_blit_bitmap(0xa6, 0xae, (const uint8_t *)(hud->icons + ((dos_uint *)(hud->icons + 12))[hud->scroll_value] + 2));
     if (hud->panel_visible)
-        gfx_box(0x98, 0xa6, 0x2c, 0x1c);
+        gfx_box(tool_x, tool_y, tool_w, tool_h);
 }
 
 
@@ -218,8 +226,6 @@ void energy_set(dos_int value) { game_active_session()->hud.energy = value; }
 dos_int energy_adjust(dos_int n)
 {
     struct hud_state *hud = &game_active_session()->hud;
-    if (game_is_standalone())
-        n = port_debug_energy_delta(n);
     if (n != 0) {
         if (hud->energy == 2 && n < 0)
             tutorial_hint_dialog_show(4);

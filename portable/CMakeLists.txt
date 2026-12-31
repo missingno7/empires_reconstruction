@@ -3,11 +3,12 @@ add_library(empires_core STATIC)
 target_include_directories(empires_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # Each subsystem adds its own sources with target_sources(empires_core ...).
-add_subdirectory(compat)
-add_subdirectory(resource)
-add_subdirectory(gfx)
+add_subdirectory(machine)
+add_subdirectory(content)
+add_subdirectory(presentation)
 add_subdirectory(audio)
 add_subdirectory(generated)
+add_subdirectory(rules)
 add_subdirectory(game)
 
 if(EMPIRES_BUILD_APP)

@@ -1,7 +1,5 @@
 # game sources (target_sources(empires_core PRIVATE ...))
 target_sources(empires_core PRIVATE timer.c)
-target_sources(empires_core PRIVATE keyboard.c keyboard_stubs.c)
-target_sources(empires_core PRIVATE startup.c)
 target_sources(empires_core PRIVATE oplreg.c oplinit.c oplvoice.c music.c voxchan.c voxsload.c sndfxtgl.c)
 target_sources(empires_core PRIVATE asm_rectq.c asm_boardcol.c asm_animrow.c)
 target_sources(empires_core PRIVATE asm_drawqbuf.c asm_drawq.c asm_iconanim.c)

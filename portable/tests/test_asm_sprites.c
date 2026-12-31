@@ -44,6 +44,7 @@ static void check(const char *test, int cond, const char *what)
 
 /* One 0x23-byte minimal VGA bitmap (16-byte colour table + 1x1 header +
  * one packed data byte), same shape test_asm_iconanim.c uses. */
+static struct game_session script_game;
 static dos_char g_bitmaps[8][0x23];
 
 static dos_char *make_bitmap(int slot, dos_uchar marker)
@@ -67,6 +68,7 @@ static void set_permissive_clip(void)
 
 static void setup(void)
 {
+    game_random_seed(&script_game.random, 1);
     display_mode = 5;
     gfx_framebuffer_init();
     memset(gfx_framebuffer(), 0, (size_t)gfx_row_bytes() * GFX_ROWS);
@@ -258,7 +260,7 @@ static void test_fast_path_render_and_active_gate(void)
         r1->board_id = 1; r1->rendered = 1; r1->active = 1; r1->x = 70; r1->y = 60; r1->sprite_frame = 4; /* active==1: must NOT draw */
     }
 
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(&script_game);
 
     check(t, g3924[60][50] == 0x55, "rendered==1 fast path blits directly, bypassing the bytecode program");
     check(t, g3924[60][70] == 0, "active==1 must suppress the draw even on the rendered==1 fast path");
@@ -285,11 +287,11 @@ static void test_countdown_decrements_without_running_program(void)
         r0->saved_pc = 0xFFFF; /* poison: if this were dereferenced it reads far out of any table */
     }
 
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(&script_game);
     check(t, ((struct actor_record *)&actor_state_table[0])->countdown == 2, "countdown decrements by exactly one per call");
     check(t, g3924[15][30] == 0x42, "frozen record is still rendered (decrement_delay falls into render_record)");
 
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(&script_game);
     check(t, ((struct actor_record *)&actor_state_table[0])->countdown == 1, "countdown keeps decrementing");
 
     teardown();
@@ -319,7 +321,7 @@ static void test_program_set_velocity_then_move_clamped(void)
         }
     }
 
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(&script_game);
 
     {
         struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];
@@ -363,7 +365,7 @@ static void test_program_add_offset_skips_poison(void)
         }
     }
 
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(&script_game);
 
     {
         struct actor_record *r0 = (struct actor_record *)&actor_state_table[0];

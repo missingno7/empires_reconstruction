@@ -16,6 +16,7 @@
  * actually advances the clock during a manual-mode wait.
  */
 #include "timer.h"
+#include "game_wait.h"
 
 #include <stdbool.h>
 #include <stdlib.h>
@@ -39,10 +40,6 @@ static timer_tick_observer_fn s_observer;
 static timer_frame_observer_fn s_frame_observer;
 void timer_set_tick_observer(timer_tick_observer_fn fn) { s_observer = fn; }
 void timer_set_frame_observer(timer_frame_observer_fn fn) { s_frame_observer = fn; }
-#ifdef EMPIRES_ROUTE_OBSERVERS
-static timer_wait_driver_fn s_wait_driver;
-void timer_set_wait_driver(timer_wait_driver_fn fn) { s_wait_driver = fn; }
-#endif
 
 void timer_service_tick(void)
 {
@@ -68,22 +65,6 @@ dos_ulong timer_poll_until(dos_ulong target)
     return timer_poll();
 }
 
-static void wait_until(dos_ulong deadline)
-{
-#ifdef EMPIRES_ROUTE_OBSERVERS
-    if (s_wait_driver) {
-        s_wait_driver(deadline);
-        return;
-    }
-#endif
-    while (timer_ticks < deadline) {
-        if (s_manual)
-            timer_service_tick();
-        else
-            timer_platform_wait_tick();
-    }
-}
-
 /* F_6C26: t = n + timer_ticks.  n is a signed 16-bit int (dos_int); the
  * historical codegen sign-extends it with `cwd` before the 32-bit add
  * (tc20-codegen rule 5), so the cast chain below goes dos_int -> dos_long
@@ -93,7 +74,7 @@ static void wait_until(dos_ulong deadline)
  * same literal-unsigned-compare rule applied to the deadline helpers. */
 void timer_wait_ticks(dos_int n)
 {
-    wait_until((dos_ulong)(dos_long)n + timer_ticks);
+    game_host_wait_deadline((dos_ulong)(dos_long)n + timer_ticks);
 }
 
 /* F_6C57: gc0d0 = n + timer_ticks, same sign-extension as timer_wait_ticks. */
@@ -115,7 +96,7 @@ void timer_deadline_wait(void)
     /* Frame boundary for the presenter (frame interpolation): everything
      * the game wanted on screen for this deadline window has been drawn. */
     timer_frame_boundary(gc0d0);
-    wait_until(gc0d0);
+    game_host_wait_deadline(gc0d0);
 }
 
 /* F_6C87: `if (timer_ticks < gc0d0) return 0; return 1;` -- both sides
@@ -133,21 +114,6 @@ dos_int timer_deadline_reached(void)
     if (timer_ticks < gc0d0)
         return 0;
     return 1;
-}
-
-/* F_6B7A / F_6BAC minus the DOS vector save/restore and PIT port I/O: those
- * become the platform tick thread's lifetime.  Manual mode never starts a
- * real thread -- tests step time by hand instead. */
-void timer_irq_install(void)
-{
-    if (!s_manual)
-        timer_platform_start();
-}
-
-void timer_irq_restore(void)
-{
-    if (!s_manual)
-        timer_platform_stop();
 }
 
 void timer_service_set_manual(bool manual)

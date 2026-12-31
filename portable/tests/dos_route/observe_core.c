@@ -2,6 +2,7 @@
  * The clock tape also supplies original service boundaries in order.
  * MinGW wrappers keep observations outside the rules' return values. */
 #include "game.h"
+#include "game_wait.h"
 #include "gfx_drivers.h"
 #include "material_observer.h"
 #include "raycast.h"
@@ -27,6 +28,8 @@ static const char *wait_done;
 static unsigned idle_polls;
 static bool watching_cue;
 static bool trace_board;
+static unsigned beam_boards_checked;
+static unsigned beam_reads_checked;
 static dos_ulong cue_completed;
 static const uint8_t *visible_at_irq;
 static const uint8_t *rows_at_irq;
@@ -93,6 +96,8 @@ static void open_memory_saves(const char *dir)
 
 static void close_memory_saves(void)
 {
+    printf("{\"event\":\"material_proof\",\"boards\":%u,\"beam_reads\":%u}\n",
+           beam_boards_checked, beam_reads_checked);
     for (unsigned i = 0; i < 2; ++i) {
         if (!memory_slots[i].stored)
             continue;
@@ -104,6 +109,39 @@ static void close_memory_saves(void)
         if (n != SLOT_BYTES || closed != 0)
             exit(2);
     }
+}
+
+void raycast_verify_sample(const struct beam_plane *beam, int x, int y, int hit)
+{
+    if (!beam->ready)
+        return;
+    int material = beam_plane_read(beam, x, y);
+    if (material != hit) {
+        fprintf(stderr, "beam material at tick %lu (%d,%d): plane %d, original picture path %d\n",
+                (unsigned long)timer_ticks, x, y, material, hit);
+        exit(3);
+    }
+    ++beam_reads_checked;
+}
+
+void raycast_verify_board(const struct beam_plane *beam)
+{
+    if (!beam->ready)
+        return;
+    for (int row = 0; row < BEAM_BOARD_HEIGHT; ++row) {
+        int y = BEAM_BOARD_TOP + row;
+        for (int col = 0; col < BEAM_BOARD_WIDTH; ++col) {
+            int x = BEAM_BOARD_LEFT + col;
+            int expected = beam_material_from_index(g3924[y + 184][x]);
+            if (beam->cells[row][col] != expected) {
+                fprintf(stderr, "board material at tick %lu node %d (%d,%d): plane %u, picture %d\n",
+                        (unsigned long)timer_ticks, campaign_round_node_cursor, x, y,
+                        (unsigned)beam->cells[row][col], expected);
+                exit(3);
+            }
+        }
+    }
+    ++beam_boards_checked;
 }
 
 void __real_gfx_box(dos_int x, dos_int y, dos_int w, dos_int h);
@@ -118,10 +156,10 @@ void __real_timer_wait_ticks(dos_int ticks);
 dos_int __real_timer_deadline_reached(void);
 dos_ulong __real_timer_poll_until(dos_ulong target);
 bool __real_input_action_held(game_action action);
-void __real_cc_srand(dos_uint value);
-dos_int __real_cc_rand(void);
+static uint32_t observed_random_state;
+void __real_game_random_seed(struct game_random *random, uint16_t value);
+uint16_t __real_game_random_next(struct game_random *random);
 void __real_slot_table_save(void);
-void __real_sound_wait_for_cue(void);
 
 static void observe(const char *event, unsigned value, int picture)
 {
@@ -131,7 +169,7 @@ static void observe(const char *event, unsigned value, int picture)
            "\"random_state\":%lu,\"artifacts\":[%u,%u,%u,%u,%u,%u]",
            event, value, (unsigned long)timer_ticks,
            campaign_round_node_cursor, current_slot, cursor_x, cursor_y,
-           energy_meter, gb7e, sound_request_count, (unsigned long)cc_rand_state(),
+           energy_meter, gb7e, sound_request_count, (unsigned long)observed_random_state,
            b437a[0], b437a[1], b437a[2], b437a[3], b437a[4], b437a[5]);
     if (picture) {
         char visible[65], rows[65], dac[65];
@@ -268,12 +306,8 @@ void route_board_probe(bool vertical, const uint8_t *start, unsigned count)
     puts("\"}");
 }
 
-void __wrap_sound_wait_for_cue(void)
+static void clock_cue_wait(void)
 {
-    if (!clock_samples) {
-        __real_sound_wait_for_cue();
-        return;
-    }
     watching_cue = sound_cue_pending();
     cue_completed = timer_ticks;
     clock_point("sound_done");
@@ -283,12 +317,6 @@ void __wrap_sound_wait_for_cue(void)
     }
     expect_value("sound_done", cue_completed, timer_ticks);
     observe("sound_done", 0, 0);
-}
-
-static void observe_load(bool complete, dos_uint value)
-{
-    const char *kind = complete ? "load_done" : "load";
-    expect_value(kind, value, clock_point(kind));
 }
 
 static void observe_drain(bool consumed, dos_uint word)
@@ -328,11 +356,28 @@ void __wrap_timer_deadline_wait(void)
     __real_timer_deadline_wait();
 }
 
-static void clock_wait(dos_ulong deadline)
+static void clock_host_wait(void *context, const struct game_wait_request *request)
 {
-    dos_ulong expected = timer_ticks < deadline ? deadline : timer_ticks;
-    clock_point(wait_done);
-    expect_value(wait_done, expected, timer_ticks);
+    (void)context;
+    switch (request->reason) {
+    case GAME_WAIT_DEADLINE: {
+        dos_ulong expected = request->tick < request->target ? request->target : request->tick;
+        clock_point(wait_done);
+        expect_value(wait_done, expected, timer_ticks);
+        break;
+    }
+    case GAME_WAIT_CUE:
+        clock_cue_wait();
+        break;
+    case GAME_WAIT_CONTENT:
+        expect_value("load", request->target, clock_point("load"));
+        break;
+    case GAME_CONTENT_READY:
+        expect_value("load_done", request->size, clock_point("load_done"));
+        break;
+    case GAME_WAIT_ACTION:
+        break; /* The read wrapper already delivered the recorded BIOS key. */
+    }
 }
 
 dos_int __wrap_timer_deadline_reached(void)
@@ -488,18 +533,20 @@ dos_ulong __wrap_dosio_bios_ticks(void)
     return seed;
 }
 
-void __wrap_cc_srand(dos_uint value)
+void __wrap_game_random_seed(struct game_random *random, uint16_t value)
 {
-    __real_cc_srand(value);
+    __real_game_random_seed(random, value);
+    observed_random_state = random->state;
     observe("seed", value, 0);
 }
 
-dos_int __wrap_cc_rand(void)
+uint16_t __wrap_game_random_next(struct game_random *random)
 {
     if (clock_samples)
         clock_point("random");
-    dos_int value = __real_cc_rand();
-    observe("random", (unsigned)value, 0);
+    uint16_t value = __real_game_random_next(random);
+    observed_random_state = random->state;
+    observe("random", value, 0);
     return value;
 }
 
@@ -589,8 +636,7 @@ int main(int argc, char **argv)
     if (use_clock) {
         if (!read_clock())
             return 2;
-        timer_set_wait_driver(clock_wait);
-        resource_set_load_observer(observe_load);
+        game_host_set_wait_handler(clock_host_wait, NULL);
     } else {
         read_tape();
         timer_set_tick_observer(tick);

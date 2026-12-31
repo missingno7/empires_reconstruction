@@ -9,9 +9,9 @@
  * `#pragma pack(push,1)` covers the pointer-free records whose historical
  * byte layout is directly visible to the game (i.e. code reaches into them
  * as a raw byte buffer, or their extent is asserted against a fixed byte
- * count elsewhere): c470_record (27 bytes), g0dcc_entry (24 bytes),
+ * count elsewhere): c470_record (27 bytes), round_script (24 bytes),
  * g2fd2_entry (2 bytes), ga5e_entry (0x23 bytes), gb3af_entry (32 bytes),
- * gc316_tile (2 bytes), gc91b_entry (14 bytes), record3e8 (1000 bytes),
+ * gc91b_entry (14 bytes), record3e8 (1000 bytes),
  * tbl_entry (27 bytes). `struct dialog` and `struct gc0fe_record`/
  * `gc0fe_catalog` hold real pointers (`char far *` -> a native pointer,
  * historically 4 bytes, now 8) and are therefore NOT packed to a
@@ -85,13 +85,13 @@ struct dialog {
  * reads byte 23 as a signed frame offset.
  */
 #pragma pack(push, 1)
-struct g0dcc_entry {
+struct round_script {
     struct {
-        dos_uchar idx;  /* F_9A0E: far-pointer-table index (was e[j].a) */
-        dos_char sel;   /* F_9A0E: signed handler selector (was e[j].b) */
-    } e[11];            /* offsets 0..21 */
-    dos_char f16;       /* offset 22: F_9B68 bit-tested byte (signed, matches original codegen) */
-    dos_char f17;       /* offset 23: F_9DCC signed frame offset (P2.b at index 11) */
+        dos_uchar bitmap;  /* F_9A0E: far-pointer-table index (was e[j].a) */
+        dos_char painter;   /* F_9A0E: signed handler selector (was e[j].b) */
+    } markers[11];            /* offsets 0..21 */
+    dos_char possible_markers;       /* offset 22: F_9B68 bit-tested byte (signed, matches original codegen) */
+    dos_char message_record_offset;       /* offset 23: F_9DCC signed frame offset (P2.b at index 11) */
 };
 #pragma pack(pop)
 
@@ -168,19 +168,6 @@ struct menu_catalog {
     struct menu_record *records;   /* offset 2 */
 };
 #define gc0fe_catalog menu_catalog
-
-/* ---- include/GC316.H -------------------------------------------------------
- * puzzle_grid[4][6]: the 4x6 slot grid, one 2-byte tile per cell (DS:C316).
- * F_8A37 names the fields a/b, F_8AA2 (via ROW.e[6]) a/b (unsigned),
- * F_8BAB (struct Piece) kind/rotation, F_90A6 (struct piece_desc) a/b.
- */
-#pragma pack(push, 1)
-struct gc316_tile {
-    dos_char kind;  /* offset 0: F_8A37 .a / F_8AA2 .a / F_8BAB .kind (signed; F_8AA2 casts to unsigned
-                        for its 0xff sentinel compare) / F_90A6 .a */
-    dos_char rot;   /* offset 1: F_8A37 .b / F_8AA2 .b / F_8BAB .rotation / F_90A6 .b */
-};
-#pragma pack(pop)
 
 /* ---- include/GC91B.H -------------------------------------------------------
  * voice_param_record[]: 14-byte per-voice OPL records at DS:C91B. F_E095

@@ -45,6 +45,7 @@
  *    compiles (movmem takes an untyped pointer, no static bound check).
  */
 #include "game.h"
+#include "raycast.h"
 #include "gfx_tween.h"
 #include "port_debug.h"
 #include "trace.h"
@@ -52,7 +53,7 @@
 /* ---- F_3A75 (original code at 0x3A75) ---- */
 /* F_3A75 -- the turn loop.  Entry 13B75; the declared /24 player-query point
    13C08 is the rect_table_hit_id() probe at offset 0x93 of this function. */
-dos_int turn_loop_run(void)
+dos_int turn_loop_run(struct game_session *game)
 {
     dos_int key;                            /* bp-16 */
     dos_int obj;                            /* bp-14 */
@@ -92,13 +93,13 @@ dos_int turn_loop_run(void)
             /* Match the sixth artifact pickup: puzzle_deal_pieces() adds two
              * pieces per artifact, and a full deal enters the same animated
              * scroll/puzzle path as the real final pickup. */
-            while (puzzle_piece_count() < 0xc)
-                gb07a = puzzle_deal_pieces();
+            while (game->puzzle.pieces < 0xc)
+                gb07a = puzzle_deal_pieces(game);
             gb07a = 1;
             rect_queue_write_ptr = ui_gfx_blob;
             sprite_draw_cursor();
             rect_queue_flush();
-            board_scroll_transition();
+            board_scroll_transition(game);
         }
         rect_queue_write_ptr = ui_gfx_blob;
         if ((obj = rect_table_hit_id((cursor_x >> 1) + 1, cursor_y + 1, 14, 0x27)) != 0 && obj != lastobj) {
@@ -109,7 +110,7 @@ dos_int turn_loop_run(void)
                 d <<= 1;
                 oy = b4386[obj];
                 b437a[obj] = 0;
-                gb07a = puzzle_deal_pieces();
+                gb07a = puzzle_deal_pieces(game);
                 rect_queue_write_ptr = ui_gfx_blob;
                 gfx_wipe_rect(d, oy + 0x148, 0x10, 0x10, d, oy + 0xb8);
                 gfx_wipe_rect(d, oy + 0xb8, 0x10, 0x10, d, oy);
@@ -117,7 +118,7 @@ dos_int turn_loop_run(void)
                 if (gb07a != 0) {
                     sprite_draw_cursor();
                     rect_queue_flush();
-                    board_scroll_transition();
+                    board_scroll_transition(game);
                 }
             } else if (obj == 7) {
                 energy_adjust(slot_table[current_slot].state = 4);
@@ -131,14 +132,14 @@ dos_int turn_loop_run(void)
                 sound_cue_request(3);
             } else if (obj < 0x20) {
                 p = record_field_skip_n(obj - 8);
-                if (p[1] != 2) board_run_unit_script((dos_uchar *)p);
+                if (p[1] != 2) board_run_unit_script(&game->beam, (dos_uchar *)p);
             } else if (obj < 0x30) {
                 board_advance_unit_moves(obj - 0x20);
             }
         }
         lastobj = obj;
-        if (*g40d0 != 0) animated_tile_tick();
-        if (raycast_trail_active != 0) board_unit_script_trigger();
+        if (*g40d0 != 0) animated_tile_tick(&game->beam);
+        if (raycast_trail_active != 0) board_unit_script_trigger(&game->beam);
         if (input_action_held(INPUT_UP) && g722 != 0) {
             for (obj = 0; obj < g722; obj++) {
                 if (w8bf4[obj] - 2 <= cursor_y && w8bf4[obj] + 2 >= cursor_y &&
@@ -149,7 +150,7 @@ dos_int turn_loop_run(void)
                         return 1;
                     } else {
                         gbc = 0;
-                        r = anim_frame_advance(obj);
+                        r = anim_frame_advance(&game->trial, obj, game->puzzle.pieces);
                         if (r != 0) {
                             if (r > 0) {
                                 board_scan_wipe_effect(obj);
@@ -316,14 +317,14 @@ moved:
             }
         }
         if (hud_scroll_cooldown_ticks == 1) hud_scroll_cooldown_ticks = 0;
-        sprite_script_frame_driver();
+        sprite_script_frame_driver(game);
         if (cursor_y < 0) {
             if (b43a0[board_record_index] != 0) {
                 cursor_y = 0x90;
                 if (b43a0[board_record_index] - 1 != board_record_index) {
                     board_record_index = b43a0[board_record_index] - 1;
                     raycast_trail_active = lastcur = lastobj = 0;
-                    board_record_index_select();
+                    board_record_index_select(&game->beam);
                 }
             } else {
                 cursor_y = 0;
@@ -334,7 +335,7 @@ moved:
                 if (b43aa[board_record_index] - 1 != board_record_index) {
                     board_record_index = b43aa[board_record_index] - 1;
                     raycast_trail_active = lastcur = lastobj = 0;
-                    board_record_index_select();
+                    board_record_index_select(&game->beam);
                 }
             } else {
                 cursor_y = 0x90;
@@ -346,7 +347,7 @@ moved:
                 if (b438c[board_record_index] - 1 != board_record_index) {
                     board_record_index = b438c[board_record_index] - 1;
                     raycast_trail_active = lastcur = lastobj = 0;
-                    board_record_index_select();
+                    board_record_index_select(&game->beam);
                 }
             } else {
                 cursor_x = -0x10;
@@ -357,13 +358,16 @@ moved:
                 if (b4396[board_record_index] - 1 != board_record_index) {
                     board_record_index = b4396[board_record_index] - 1;
                     raycast_trail_active = lastcur = lastobj = 0;
-                    board_record_index_select();
+                    board_record_index_select(&game->beam);
                 }
             } else {
                 cursor_x = 0x130;
             }
         }
-        if (raycast_trail_active != 0) board_raycast_step();
+#ifdef EMPIRES_ROUTE_OBSERVERS
+        raycast_verify_board(&game->beam);
+#endif
+        if (raycast_trail_active != 0) board_raycast_step(&game->beam);
         gfx_tween_tag = GFX_TWEEN_TAG_PLAYER;   /* frame interpolation: the player draws below (observer tag, see gfx_tween.h) */
         if (blink != 0) {
             blink--;
@@ -488,7 +492,7 @@ void menu_backdrop_paint(void)
 /* F_4713 -- the level driver: set the map geometry, build the view, then run
    the turn loop in F_3A75 and hand back its result.  No frame at all (no
    parameters, no locals, one register variable), which is what -k- gives. */
-dos_int level_driver_run(void)
+dos_int level_driver_run(struct game_session *game)
 {
     EMPIRES_TRACE("level_driver_run node=%d", campaign_round_node_cursor);
     dos_int r;
@@ -521,13 +525,13 @@ dos_int level_driver_run(void)
         g8bf6 = 0x42;
         g8bf8 = 0x72;
         g71e = 1;
-        board_redraw_paint();
-        roundend_round_setup(campaign_round_node_cursor >> 1);
+        board_redraw_paint(&game->beam);
+        roundend_round_setup(game, campaign_round_node_cursor >> 1);
     } else {
         g722 = g71e = 0;
-        puzzle_clear_grid();
+        puzzle_clear_grid(&game->puzzle);
         hud_scroll_reset();
-        board_redraw_paint();
+        board_redraw_paint(&game->beam);
     }
     if (g73e == 0) {
         gfx_color_select(1);
@@ -536,7 +540,7 @@ dos_int level_driver_run(void)
     anim_step_loop(8, 0xc8, 0x130, 0x90, 8, 0x10);
     board_actors_draw(0);
     sprite_draw_cursor();
-    hud_panel_open();
+    hud_panel_open(game->puzzle.pieces);
     gfx_box(0, 0, 0x140, 0xc8);
     if (tick_div8() != 4 && (campaign_round_node_cursor & 7) == 0) {
         tutorial_hint_dialog_show(0);
@@ -551,9 +555,9 @@ dos_int level_driver_run(void)
         else
             resource_record_cache_reset((campaign_node_index() << 2) + 0x1073);
     }
-    r = turn_loop_run();
+    r = turn_loop_run(game);
     if (r != 0 && campaign_round_node_cursor == 0x27) {
-        r = level_play_chapter();
+        r = level_play_chapter(game);
         campaign_round_node_cursor = 0x27;
     }
     return r;
@@ -574,9 +578,9 @@ void blitter_patch_variant(void)
 /* ---- F_490D (original code at 0x490D) ---- */
 /* F_490D -- boot init.  Entry 14A0D, 54 bytes.  A straight-line sequence
    of twelve calls, no branches. */
-void boot_init_seed_rand(void)
+void boot_init_seed_rand(struct game_session *game)
 {
-    srand((dos_uint)dosio_bios_ticks());   /* PORT: biostime(0,0L) -> dosio_bios_ticks() (rule 4) */
+    game_random_seed(&game->random, (dos_uint)dosio_bios_ticks());
     timer_irq_install();
     /* PORT: dos_critical_error_install() dropped -- DOS-only, no portable
      * equivalent (tu-porting-rules.md sec 4). */
@@ -603,14 +607,14 @@ void boot_init_seed_rand(void)
 
 
 /* ---- F_4943 (original code at 0x4943) ---- */
-void campaign_chapter_advance(dos_int i)
+void campaign_chapter_advance(struct game_session *game, dos_int i)
 {
     slot_table[current_slot].resume_round = (dos_char)(i + 1);
     campaign_round_node_cursor = slot_table[current_slot].round_progress[i] * 2 + i * 8;
     g73e = -1;
     while (1) {
         if (value_parity(campaign_round_node_cursor)) {
-            if (!level_driver_run())
+            if (!level_driver_run(game))
                 campaign_round_node_cursor -= 2;
             else {
                 slot_table[current_slot].round_progress[i]++;
@@ -618,7 +622,7 @@ void campaign_chapter_advance(dos_int i)
                     break;
             }
         } else {
-            while (!level_driver_run())
+            while (!level_driver_run(game))
                 ;
         }
         campaign_round_node_cursor++;
@@ -640,7 +644,7 @@ void game_shutdown(void)
 /* F_49F0 -- "THE GAME": the top-level sequencer that calls the intro driver
    intro_run_chapter (157C6) and then runs the per-level record sequence.  Entry 14AF0,
    163 bytes, 16 activations per cold boot. */
-void game_run(void)
+void game_run(struct game_session *game)
 {
     dos_int n;                              /* bp-2 */
     dos_int s, d;                           /* si, di */
@@ -651,19 +655,19 @@ void game_run(void)
     s = -1;
     ui_overlay_reset();
     sound_request_count_clear();
-    puzzle_free_resources();
+    puzzle_free_resources(&game->puzzle);
     if (d == GAME_EXIT) return;
     if (d < GAME_RETURN_MAP) {   /* GAME_FRESH or GAME_RESTART */
         if (slot_menu_run() == -1) return;
         energy_set(slot_table[current_slot].state);
         if ((n = slot_table[current_slot].resume_round) != 0) {
             n--;
-            campaign_chapter_advance(s = n);
+            campaign_chapter_advance(game, s = n);
         }
     }
     while (s != 4) {
         s = player_select_run(s);
-        campaign_chapter_advance(s);
+        campaign_chapter_advance(game, s);
     }
     slot_archive_and_delete();
 }
@@ -687,8 +691,9 @@ void game_abort(enum GameRunResult how)
 void game_main(void)
 {
     if (video_mode_select()) {
-        boot_init_seed_rand();
-        game_run();
+        struct game_session game = {0};
+        boot_init_seed_rand(&game);
+        game_run(&game);
         game_shutdown();
         video_set_text_mode();
     }

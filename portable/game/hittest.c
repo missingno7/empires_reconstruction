@@ -39,7 +39,7 @@ void cursor_trail_arm()
 /* F_5AC3 -- the beam walk: step the ray eight times through the tile grid,
    test each step against the shadow bitmap and the object list, then rebuild
    the dirty rectangle from the 24 recorded points. */
-void board_raycast_step()
+void board_raycast_step(const struct beam_plane *beam)
 {
     dos_int savemode;                       /* bp-1A */
     dos_int i;                              /* bp-18 */
@@ -127,7 +127,7 @@ void board_raycast_step()
             }
 after:
             if (live != 0 && gc0b6 == 0) {
-                if ((hit = board_raycast_hit_test(x, y)) == 1) {
+                if ((hit = board_raycast_hit_test(beam, x, y)) == 1) {
                     raycast_beam_direction_index = gc0c2 - raycast_beam_direction_index;
                     gc0b6 = 1;
                     sound_cue_request(15);
@@ -227,23 +227,21 @@ void raycast_set_sample_observer(raycast_sample_observer observer)
 #endif
 
 /* ---- F_5F3C (original code at 0x5F3C) ---- */
-dos_int board_raycast_hit_test(dos_int x, dos_int y)
+dos_int board_raycast_hit_test(const struct beam_plane *beam, dos_int x, dos_int y)
 {
     dos_char c;
     if (display_mode == 5) {
-        dos_int pixel = gfx_get_pixel(x, y + 0xb8);
-        uint8_t hit;
-        switch (pixel) {
-        case 0x83: hit = 1; break;
-        case 0x86: hit = 2; break;
-        case 0x8a: hit = 3; break;
-        default:   hit = 0; break;
-        }
+        /* Regular chambers initialise material from their animated tiles.
+         * The separately built chapter ending still uses its legacy source. */
+        enum beam_material hit = beam->ready ? beam_plane_read(beam, x, y)
+            : beam_material_from_index((uint8_t)gfx_get_pixel(x, y + 0xb8));
 #ifdef EMPIRES_ROUTE_OBSERVERS
+        uint8_t pixel = (uint8_t)gfx_get_pixel(x, y + 0xb8);
+        raycast_verify_sample(beam, x, y, beam_material_from_index(pixel));
         if (sample_observer)
-            sample_observer(x, y, (uint8_t)pixel, hit);
+            sample_observer(x, y, pixel, (uint8_t)hit);
 #endif
-        return hit;
+        return (dos_int)hit;
     } else {
         x -= gc0b2;
         y -= gc0b4;
@@ -271,7 +269,7 @@ dos_int board_raycast_hit_test(dos_int x, dos_int y)
 
 /* ---- F_6021 (original code at 0x6021) ---- */
 /* F_6021 -- frameless (no parameters, no locals). */
-void board_unit_script_trigger(void)
+void board_unit_script_trigger(struct beam_plane *beam)
 {
     /* PORT: the historical call `board_run_unit_script((int)gc0ba, gc0bc);`
        passes TWO arguments through the unprototyped local extern
@@ -285,5 +283,5 @@ void board_unit_script_trigger(void)
        (int) cast and the dead gc0bc argument, pass gc0ba (now a real
        dos_char*) directly. */
     if (gc0be)
-        board_run_unit_script((dos_uchar *)gc0ba);
+        board_run_unit_script(beam, (dos_uchar *)gc0ba);
 }

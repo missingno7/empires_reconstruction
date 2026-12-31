@@ -70,7 +70,7 @@ static dos_uchar sprite_anim_advance_frame(struct sprite_anim_record *r)
  * compact draw record via gfx_copy_rect(x*2, y+0xB8, frame_ptr, 0). Leaves
  * g0a20 = 10 once the table is exhausted.
  */
-void sprite_table_queue_draws(void)
+void sprite_table_queue_draws(struct beam_plane *beam)
 {
     dos_uchar count = (dos_uchar)objtab[0];
     struct sprite_anim_record *records = (struct sprite_anim_record *)(objtab + 1);
@@ -87,6 +87,7 @@ void sprite_table_queue_draws(void)
         slot++; /* inc bp, before use -- first record uses slot 0x30 */
         draw_queue_append((dos_char)slot, x, y, 0x0F, 0x1E);
         gfx_copy_rect((dos_int)((dos_uint)x << 1), (dos_int)(y + 0xB8), (const uint8_t *)frame_ptr, 0);
+        beam_plane_stamp(beam, x * 2, y, (const uint8_t *)frame_ptr, false);
     }
 
     g0a20_set(10);
@@ -99,7 +100,7 @@ void sprite_table_queue_draws(void)
  * and the 0xB8-mirror row from a clean backup 0x148 rows below, draw the
  * new frame, then copy the freshly-drawn pixels into the mirror row.
  */
-void animated_tile_tick(void)
+void animated_tile_tick(struct beam_plane *beam)
 {
     dos_uint counter;
     dos_uchar count;
@@ -141,6 +142,7 @@ void animated_tile_tick(void)
         gfx_copy_rect(x, y, (const uint8_t *)frame_ptr, 0);
 
         gfx_wipe_rect(x, y, 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
+        beam_plane_stamp(beam, x, y, (const uint8_t *)frame_ptr, true);
     }
 }
 
@@ -149,7 +151,7 @@ void animated_tile_tick(void)
  * animated_tile_tick, but with NO "armed" bit test) and issue the same
  * wipe/copy/wipe redraw sequence at its (x*2, y).
  */
-void sprite_record_adjust_draw(dos_int id)
+void sprite_record_adjust_draw(struct beam_plane *beam, dos_int id)
 {
     struct sprite_anim_record *records = (struct sprite_anim_record *)(objtab + 1);
     struct sprite_anim_record *r = &records[(dos_uint)id];
@@ -162,4 +164,5 @@ void sprite_record_adjust_draw(dos_int id)
     gfx_wipe_rect(x, (dos_int)(y + 0x148), 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
     gfx_copy_rect(x, y, (const uint8_t *)frame_ptr, 0);
     gfx_wipe_rect(x, y, 0x1E, 0x1E, x, (dos_int)(y + 0xB8));
+    beam_plane_stamp(beam, x, y, (const uint8_t *)frame_ptr, true);
 }

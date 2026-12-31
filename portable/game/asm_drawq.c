@@ -11,7 +11,7 @@
  * C caller: src/BOARD.C's `draw_queue_render_highlighted()`, src/GAME.C's
  * `draw_queue_render()`), exactly as the ASM itself reads its list
  * through a fixed DGROUP cell rather than a passed-in register/stack
- * argument -- there is no ES:DI-passing C wrapper anywhere in src/*.C for
+ * argument -- there is no ES:DI-passing C wrapper anywhere in the historical C sources for
  * either routine.  `draw_queue_render_list()` (asm_drawq.h) is the
  * explicit-pointer core the brief for this module asked for; the two
  * public zero-arg entry points are thin shims over it, plugging in

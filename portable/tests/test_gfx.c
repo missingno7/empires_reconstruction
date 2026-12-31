@@ -1437,7 +1437,7 @@ static op_stat *op_stat_get(const char *op)
     if (g_op_stat_count >= (int)(sizeof(g_op_stats) / sizeof(g_op_stats[0]))) return NULL;
     s = &g_op_stats[g_op_stat_count++];
     memset(s, 0, sizeof *s);
-    strncpy(s->op, op, sizeof(s->op) - 1);
+    snprintf(s->op, sizeof s->op, "%.*s", (int)sizeof s->op - 1, op);
     return s;
 }
 

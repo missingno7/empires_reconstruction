@@ -61,10 +61,14 @@ void menu_loop_run(dos_int initial)
             case 27: done = 1; selected = -1; break;
             case 13:
                 dialog_restore_screen(); cleared = 1; menu_list_draw(-1);
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable: 4054) /* function pointer -> data pointer: see file comment */
+#endif
                 cbs = (menu_row_callback_fn *)p->callbacks;
+#ifdef _MSC_VER
 #pragma warning(pop)
+#endif
                 if (cbs[row]) menu_result = cbs[row](); else menu_result = 1;
                 switch (menu_result) {
                 case 0: default: done = 1; selected = -1; break;

@@ -10,24 +10,14 @@
  * docs/portable/funcs-inventory.md sec 6 has the full call-site-count /
  * mapping table this header implements.
  *
- * Include order hazard this header protects against: `#define rand
- * cc_rand` etc. must never see -- and must never retroactively corrupt --
- * <stdlib.h>'s OWN `int rand(void);` declaration (different return width:
- * dos_int is int16_t, not `int`).  A C preprocessor #define only affects
- * text processed AFTER it, so this header includes <stdlib.h>/<string.h>/
- * <ctype.h> itself, BEFORE defining any macro, so the real libc
- * declarations are always established first regardless of what other
- * header pulled this one in or in what order.  After that, ported code's
- * literal `rand(...)`/`srand(...)`/`itoa(...)`/`ltoa(...)`/`ultoa(...)`
- * calls expand to the cc_* functions below; the real libc symbols stay
- * declared (and unused under their own names), which is harmless.
+ * The game-owned Turbo C random stream is declared in game_random.h.
  */
 #ifndef PORTABLE_CCLIB_H
 #define PORTABLE_CCLIB_H
 
 #include "dos_types.h"
 
-#include <stdlib.h>   /* must precede the #define rand/srand below */
+#include <stdlib.h>
 #include <string.h>   /* movmem/setmem build on memmove/memset */
 #include <ctype.h>    /* toupper: identical semantics, used unmapped */
 
@@ -39,19 +29,6 @@ void cc_movmem(const void *src, void *dst, dos_uint n);
 void cc_setmem(void *dst, dos_uint n, dos_char val);
 #define movmem cc_movmem
 #define setmem cc_setmem
-
-/* ---- rand()/srand(seed): Turbo C 2.0's exact 32-bit LCG -------------
- * seed = seed * 0x015A4E35 + 1; return (seed >> 16) & 0x7fff;
- * Initial seed is 1 (i.e. as if `srand(1)` had been called), matching
- * Turbo C's C startup default -- see cclib.c and test_cclib.c for the
- * first-5-values-for-seed-1 sequence this must reproduce exactly. */
-dos_int cc_rand(void);
-void cc_srand(dos_uint seed);
-#ifdef EMPIRES_ROUTE_OBSERVERS
-dos_ulong cc_rand_state(void);
-#endif
-#define rand cc_rand
-#define srand cc_srand
 
 /* ---- itoa/ltoa/ultoa(value, buf, radix): Turbo C's exact output -----
  * Lowercase digits for radix > 10; '-' prefix only for a signed negative

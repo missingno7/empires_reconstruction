@@ -1,13 +1,14 @@
 /* game_funcs.h -- prototypes for every historical function this port must
- * provide: one per src/*.C function DEFINITION and per C-callable asm/*.ASM
+ * provide: one per historical C function DEFINITION and per C-callable historical assembly
  * PUBLIC symbol, EXCLUDING functions the portable service headers already
  * declare (gfx.h, resource.h, timer.h, input.h, sound.h, decode.h) and
  * functions whose entire historical file is replaced outright by a
  * hand-written portable subsystem (see the "excluded" sections of
  * docs/portable/funcs-inventory.md for the full rationale/evidence).
  *
- * GENERATED FILE -- do not edit by hand.  Regenerate with:
+ * Historical prototypes generated with:
  *   python tools/portable/inventory/extract_prototypes.py
+ * Preserve the explicit ownership parameters on the portable call chain.
  *
  * Types follow docs/portable/tu-porting-rules.md sec 2 (dos_* aliases,
  * `T far *` -> `T *`, K&R implicit-int -> dos_int with a marker comment).
@@ -18,6 +19,7 @@
 
 #include "dos_types.h"
 #include "game_structs.h"
+#include "game_session.h"
 
 /* ---- provided by portable services; NOT redeclared here ----
  * See the "provided by services" table in docs/portable/funcs-inventory.md
@@ -49,13 +51,9 @@ struct input {  /* src/DIALOG.C: locally-defined struct, not part of game_struct
     dos_int c;
     dos_int d;
 };
-struct piece_desc {  /* src/PUZZLE.C: locally-defined struct, not part of game_structs.h's curated set */
-    dos_char a;
-    dos_char b;
-};
 
 /* ==== src/ANIMFRAM.C ==== */
-dos_int anim_frame_advance(dos_int n);
+dos_int anim_frame_advance(struct round_trial *trial, dos_int n, dos_int pieces);
 
 /* ==== src/ANIMSTEP.C ==== */
 void anim_step_loop(dos_int a, dos_int b, dos_int c, dos_int d, dos_int e, dos_int f);
@@ -79,11 +77,11 @@ void board_mark_record_cells(void);
 void f2986(dos_uchar * p);
 dos_char * record_field_skip_n(dos_int n);
 dos_uchar * record_table_level4_ptr(void);
-void board_redraw_paint(void);
-void board_scroll_transition(void);
-void board_record_index_select(void);
+void board_redraw_paint(struct beam_plane *beam);
+void board_scroll_transition(struct game_session *game);
+void board_record_index_select(struct beam_plane *beam);
 dos_int f32fa(dos_int a);  /* K&R: implicit int */
-void board_run_unit_script(dos_uchar * s);
+void board_run_unit_script(struct beam_plane *beam, dos_uchar *s);
 void board_advance_unit_moves(dos_int a);
 void board_record_complete(void);
 
@@ -115,15 +113,15 @@ void text_draw_wrapped(dos_int x, dos_int y, dos_char * s);
 dos_char * far_stpcpy_capped(dos_char * dst, dos_char * src);
 
 /* ==== src/GAME.C ==== */
-dos_int turn_loop_run(void);
+dos_int turn_loop_run(struct game_session *game);
 void board_terrain_resources_load(dos_int di);
 void menu_backdrop_paint(void);
-dos_int level_driver_run(void);
+dos_int level_driver_run(struct game_session *game);
 void blitter_patch_variant(void);
-void boot_init_seed_rand(void);
-void campaign_chapter_advance(dos_int i);
+void boot_init_seed_rand(struct game_session *game);
+void campaign_chapter_advance(struct game_session *game, dos_int i);
 void game_shutdown(void);
-void game_run(void);
+void game_run(struct game_session *game);
 
 /* ==== src/HELPMENU.C ==== */
 dos_int dialog_list_pick(dos_int a, dos_int n, dos_char * p);  /* K&R: implicit int */
@@ -137,19 +135,19 @@ void tutorial_hint_dialog_show(dos_int n);
 
 /* ==== src/HITTEST.C ==== */
 void cursor_trail_arm(void);
-void board_raycast_step(void);
+void board_raycast_step(const struct beam_plane *beam);
 void sprite_slots_redraw(void);
-dos_int board_raycast_hit_test(dos_int x, dos_int y);  /* K&R: implicit int */
-void board_unit_script_trigger(void);
+dos_int board_raycast_hit_test(const struct beam_plane *beam, dos_int x, dos_int y);  /* K&R: implicit int */
+void board_unit_script_trigger(struct beam_plane *beam);
 
 /* ==== src/HUD.C ==== */
 dos_int hud_panel_clear(void);  /* implicit int */
 void hud_icons_load(void);
-void hud_panel_open(void);
+void hud_panel_open(dos_int pieces);
 void ui_overlay_show(void);
 void ui_overlay_hide(void);
 void ui_overlay_reset(void);
-void hud_draw_meter(void);
+void hud_draw_meter(dos_int pieces);
 void hud_scroll_reset(void);
 dos_int hud_tab_get(void);
 dos_int hud_tab_next(void);
@@ -188,17 +186,17 @@ dos_int level_actor_sprite_dims_init(void);  /* implicit int */
 void menu_resources_free(void);
 void level_free_descriptor_table(void);
 dos_int chapter_map_sprites_wipe(void);  /* implicit int */
-dos_int level_chapter_driver(void);  /* implicit int */
+dos_int level_chapter_driver(struct game_session *game);  /* implicit int */
 dos_int fb772(void);  /* implicit int */
-void level_display_init(void);
-void level_exit_transition_run(void);
-dos_int level_run_loop(void);
-dos_int level_play(void);  /* implicit int */
-dos_int level_play_chapter(void);  /* implicit int */
+void level_display_init(struct game_session *game);
+void level_exit_transition_run(struct game_session *game);
+dos_int level_run_loop(struct game_session *game);
+dos_int level_play(struct game_session *game);  /* implicit int */
+dos_int level_play_chapter(struct game_session *game);  /* implicit int */
 
 /* ==== src/MARKERS.C ==== */
 void score_panel_clear(void);
-void roundend_draw_marker(void);
+void roundend_draw_marker(struct score_position panel);
 
 /* ==== src/MENULACT.C ==== */
 dos_int menu_list_active(void);
@@ -222,8 +220,8 @@ void menu_list_source_set(dos_char * p);
 dos_int menu_resources_load(void);  /* implicit int */
 
 /* ==== src/MRKCELL.C ==== */
-void marker_cell_draw_highlight(void);
-void marker_cell_draw_plain(void);
+void marker_cell_draw_highlight(struct score_position panel);
+void marker_cell_draw_plain(struct score_position panel);
 
 /* ==== src/MUSIC.C ==== */
 dos_long music_note_to_divisor(dos_int a, dos_int b);
@@ -292,24 +290,23 @@ void player_record_load_publish(void);
 void hud_prompt_continue_draw(void);
 void hud_prompt_continue_clear(void);
 dos_int hud_prompt_select_draw(dos_char * p);  /* K&R: implicit int */
-void hud_prompt_message_run(dos_char * p);
+void hud_prompt_message_run(dos_char *p, dos_int pieces);
 dos_int hud_prompt_confirm_draw(dos_char * p, dos_int a, dos_int b, dos_int c, dos_int e);  /* K&R: implicit int */
 
 /* ==== src/PUZZLE.C ==== */
-void puzzle_clear_grid(void);
-dos_int puzzle_deal_pieces(void);
-dos_int puzzle_piece_count(void);  /* implicit int */
-dos_int puzzle_run(void);
-dos_int puzzle_display_init(void);  /* implicit int */
-void puzzle_free_resources(void);
-dos_int puzzle_draw_piece(struct piece_desc r, dos_int a, dos_int b);  /* K&R: implicit int */
-dos_int puzzle_draw_tray_piece(dos_int i);  /* K&R: implicit int */
-void f9402(dos_int i);
-dos_int f9440(dos_int i);  /* K&R: implicit int */
+void puzzle_clear_grid(struct puzzle_state *puzzle);
+dos_int puzzle_deal_pieces(struct game_session *game);
+dos_int puzzle_run(struct puzzle_state *puzzle);
+dos_int puzzle_display_init(struct puzzle_state *puzzle);  /* implicit int */
+void puzzle_free_resources(struct puzzle_state *puzzle);
+dos_int puzzle_draw_piece(struct puzzle_tile r, dos_int a, dos_int b);  /* K&R: implicit int */
+dos_int puzzle_draw_tray_piece(const struct puzzle_state *puzzle, dos_int i);  /* K&R: implicit int */
+void f9402(const struct puzzle_state *puzzle, dos_int i);
+dos_int f9440(struct puzzle_state *puzzle, dos_int i);  /* K&R: implicit int */
 dos_int puzzle_cell_backing_swap(dos_int a, dos_int b, dos_int c, dos_int d);  /* K&R: implicit int */
 dos_int puzzle_cell_highlight_draw(dos_int a, dos_int b, dos_int c, dos_int d);  /* K&R: implicit int */
 dos_int puzzle_clear_cell(dos_int a, dos_int b);  /* K&R: implicit int */
-dos_int puzzle_check_solved(void);  /* implicit int */
+dos_int puzzle_check_solved(struct puzzle_state *puzzle);  /* implicit int */
 
 /* ==== src/RECTTAB.C ==== */
 void record_table_delete_compact(dos_int key);
@@ -322,18 +319,17 @@ void resource_record_cache_reset(dos_int n);
 void music_resume_if_valid(void);
 
 /* ==== src/ROUNDEND.C ==== */
-void roundend_marker_show(dos_int n, dos_int j);
 void roundend_flash_panel_icons(void);
-void roundend_round_setup(dos_int n);
+void roundend_round_setup(struct game_session *game, dos_int n);
 void roundend_wait(void);
 
 /* ==== src/SCORE.C ==== */
-void f9962(void);
-void f99a2(void);
-void score_set_position(dos_int i);
+void f9962(struct score_position panel);
+void f99a2(struct score_position panel);
+struct score_position score_position_get(dos_int i);
 
 /* ==== src/SCOREPNL.C ==== */
-dos_int score_panel_draw(void);  /* implicit int */
+void score_panel_draw(struct score_position panel);
 
 /* ==== src/SHBMPHIT.C ==== */
 dos_int shadow_bitmap_hit_test(dos_int x, dos_int y, dos_int w);
@@ -417,7 +413,7 @@ void icon_list_animate_draw(void);  /* caller: src/GAME.C */
 void icon_frame_reset_and_draw(void);  /* no C caller (grep-confirmed); asm-module-inventory.md sec 6: a direct-branch shared tail of icon_list_animate_draw, public but not an independently reachable entry point */
 
 /* ==== asm/RECTQ.ASM ==== */
-void rect_queue_flush(void);  /* no C caller found (grep-confirmed); asm-module-inventory.md sec 1 flags it as possibly dead code, reachable only from other ASM (F_233E's cast animation) -- kept as a checklist entry, not called from any src/*.C site */
+void rect_queue_flush(void);  /* no C caller found (grep-confirmed); asm-module-inventory.md sec 1 flags it as possibly dead code, reachable only from other ASM (F_233E's cast animation) -- kept as a checklist entry, not called from any historical C site */
 
 /* ==== asm/SOUND.ASM ==== */
 /* REGISTER ABI -- see docs/portable/asm-module-inventory.md sec 9
@@ -458,13 +454,13 @@ void rect_queue_flush(void);  /* no C caller found (grep-confirmed); asm-module-
 /*   pit_channel2_set_divisor (F_CAE6): write AX's low then high byte to PIT channel 2 (port 0x42) */
 
 /* ==== asm/SPRDRAW.ASM ==== */
-void sprite_table_queue_draws(void);  /* caller: src/BOARD.C */
-void animated_tile_tick(void);  /* caller: src/GAME.C; internally not a Turbo-C-shaped routine (BP used as a data register, stack patched mid-body per asm-module-inventory.md sec 4) but its external interface is a plain 0-arg call */
-void sprite_record_adjust_draw(dos_int id);  /* caller: src/BOARD.C */
+void sprite_table_queue_draws(struct beam_plane *beam);  /* caller: src/BOARD.C */
+void animated_tile_tick(struct beam_plane *beam);  /* caller: src/GAME.C; internally not a Turbo-C-shaped routine (BP used as a data register, stack patched mid-body per asm-module-inventory.md sec 4) but its external interface is a plain 0-arg call */
+void sprite_record_adjust_draw(struct beam_plane *beam, dos_int id);  /* caller: src/BOARD.C */
 
 /* ==== asm/SPRITES.ASM ==== */
 void play_window_wipe_clipped(dos_int x1, dos_int y1, dos_int w, dos_int h);  /* no C caller (ASM-internal, called only from sprite_table_wipe_active) */
-void sprite_script_frame_driver(void);  /* callers: src/GAME.C, src/LEVEL.C */
+void sprite_script_frame_driver(struct game_session *game);  /* callers: src/GAME.C, src/LEVEL.C */
 void sprite_table_wipe_active(void);  /* callers: src/GAME.C, src/LEVEL.C */
 void board_actors_draw(dos_int y0);  /* callers: src/BOARD.C, src/GAME.C, src/LEVEL.C */
 

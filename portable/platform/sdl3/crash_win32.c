@@ -6,7 +6,6 @@
 #include <dbghelp.h>
 #include <stdio.h>
 
-#pragma comment(lib, "dbghelp.lib")
 
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep)
 {

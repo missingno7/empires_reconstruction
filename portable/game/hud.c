@@ -19,13 +19,13 @@ void hud_icons_load()
 /* ---- F_6FDA (original code at 0x6FDA) ---- */
 /* F_6FDA -- open the panel: blit its backdrop, draw the five widgets, frame
    it.  gc0ee is a far pointer whose first word is its own length. */
-void hud_panel_open(void)
+void hud_panel_open(dos_int pieces)
 {
     gc0fa = 0;
     hud_prompt_kind = 1;
     gc0fc = 1;
     gfx_blit_bitmap(6, 0xa2, (const uint8_t *)(gc0ee + *(dos_int *) gc0ee + 2));
-    hud_draw_meter();
+    hud_draw_meter(pieces);
     hud_tab_draw();
     energy_draw();
     f7417();
@@ -116,13 +116,13 @@ void ui_overlay_reset()
 
 
 /* ---- F_7202 (original code at 0x7202) ---- */
-void hud_draw_meter()
+void hud_draw_meter(dos_int pieces)
 {
     dos_int i, x;
     dos_int n;
 
     x = 16;
-    n = puzzle_piece_count() / 2;
+    n = pieces / 2;
     for (i = 0; i < n; i++) {
         gfx_blit_bitmap(x, 0xb0, (const uint8_t *)(gc0ee + ((dos_uint *)gc0ee)[1] + 2));
         x += 18;

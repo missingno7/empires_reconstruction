@@ -16,6 +16,7 @@
  * menu_loop_run) are stubbed in keyboard_stubs.c.
  */
 #include "input.h"
+#include "game_wait.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include "sync.h"
@@ -26,7 +27,7 @@
  * initialized DATA objects and therefore defined by the generated
  * portable/generated/game_data.c (all zero historically). ---- */
 
-/* Not-yet-ported callees; see portable/game/keyboard_stubs.c. */
+/* Not-yet-ported callees; see keyboard_stubs.c. */
 extern void    sound_effects_toggle(void);
 extern dos_int menu_list_active(void);
 extern void    menu_loop_run(dos_int index);
@@ -176,16 +177,21 @@ void input_key_event(uint8_t scancode, bool down, uint8_t ascii)
     int handled = 1;
 
     switch (scan & 0x7f) {
-    case 0x58: if (!g856) break; /* fallthrough: g856-gated alias of 0x47 */
+    case 0x58: if (!g856) break;
+        /* fall through */
     case 0x47: key_up_held = key_up_left_held = dn; if (scan & 0x80) key_up_released = 1; break;
     case 0x49: key_up_held = key_up_right_held = dn; if (scan & 0x80) key_up_released = 1; break;
-    case 0x29: if (!g856) break; /* fallthrough: g856-gated alias of 0x48 */
+    case 0x29: if (!g856) break;
+        /* fall through */
     case 0x48: key_up_held = dn; if (scan & 0x80) key_up_released = 1; break;
-    case 0x2b: if (!g856) break; /* fallthrough: g856-gated alias of 0x4b */
+    case 0x2b: if (!g856) break;
+        /* fall through */
     case 0x4b: key_up_left_held = dn; break;
-    case 0x4e: if (!g856) break; /* fallthrough: g856-gated alias of 0x4d */
+    case 0x4e: if (!g856) break;
+        /* fall through */
     case 0x4d: key_up_right_held = dn; break;
-    case 0x4a: if (!g856) break; /* fallthrough: g856-gated alias of 0x50 */
+    case 0x4a: if (!g856) break;
+        /* fall through */
     case 0x50: gb6a = dn; break;
     case 0x46: case 0x54: break;
     case 0x1f: if (gb74 && dn) sound_effects_toggle(); else handled = 0; break;
@@ -242,8 +248,10 @@ dos_int keyboard_read_blocking_hotkeys(void)
     uint8_t ascii, scan;
     dos_int v;
 
+    game_host_wait(GAME_WAIT_ACTION, 0);
     input_platform_wait_key();
-    fifo_pop(&ascii, &scan); /* non-empty: single-reader game thread */
+    if (!fifo_pop(&ascii, &scan))
+        return 0;
     if (getenv("EMPIRES_TRACE"))
         fprintf(stderr, "[key] read scan=%02x ascii=%02x\n", scan, ascii);
 
@@ -315,7 +323,8 @@ void keyboard_buffer_drain(void)
 #endif
         if (!keyboard_poll_nonblocking())
             break;
-        fifo_pop(&ascii, &scan);
+        if (!fifo_pop(&ascii, &scan))
+            break;
 #ifdef EMPIRES_ROUTE_OBSERVERS
         if (drain_observer)
             drain_observer(true, (dos_uint)(((unsigned)scan << 8) | ascii));

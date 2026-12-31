@@ -1,4 +1,4 @@
-/* game.h -- umbrella header for portable/game/*.c (tu-porting-rules.md
+/* game.h -- umbrella header for portable/game sources (tu-porting-rules.md
  * sec 1: "The first non-comment line is #include "game.h".  Delete every
  * local `extern` object/function declaration and every local #include of
  * a historical header ...: game.h provides the generated state
@@ -17,7 +17,7 @@
  *      wiring, supervisor-written per tu-porting-rules.md sec 5).
  *   5. cclib.h before <stdlib.h>/<string.h> at the bottom -- NOT a hazard
  *      in practice (cclib.h includes those two itself, before defining its
- *      `#define rand cc_rand`-style macros -- see cclib.h's own header
+ *      formatting aliases -- see cclib.h's own header
  *      comment), but the ordering below keeps game.h's own text matching
  *      the dependency direction: services and cclib/dosio before the
  *      prototype list that calls into all of them, system headers last.

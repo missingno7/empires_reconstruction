@@ -203,36 +203,6 @@ dos_int dialog_button1_label_cx;
 
 dos_int dialog_button2_label_cx;
 
-dos_int puzzle_piece_total;
-
-struct gc316_tile gc132_tile;
-
-dos_char puzzle_solved_flag;
-
-dos_char puzzle_cursor_col;
-
-dos_char gc136[2][240];
-
-struct gc316_tile puzzle_grid[4][6];
-
-dos_char puzzle_cursor_row;
-
-dos_int score_panel_x;
-
-dos_int score_panel_y;
-
-dos_int gc352;
-
-dos_int gc354;
-
-dos_char gc356[3];
-
-dos_int gc359;
-
-dos_int gc35b;
-
-dos_int gc35d;
-
 struct c470_record slot_transfer_table[10];
 
 dos_int slot_select_error;

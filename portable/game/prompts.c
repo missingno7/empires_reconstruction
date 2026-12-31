@@ -66,7 +66,7 @@ dos_int hud_prompt_select_draw(dos_char *p)
 }
 
 /* ---- F_7747 (original code at 0x7747) ---- */
-void hud_prompt_message_run(dos_char *p)
+void hud_prompt_message_run(dos_char *p, dos_int pieces)
 {
     dos_int key, saved;
 
@@ -77,7 +77,7 @@ void hud_prompt_message_run(dos_char *p)
         key = keyboard_read_blocking_hotkeys();
     } while (key != 13 && key != 27);
     if (saved) menu_list_enable();
-    hud_panel_open();
+    hud_panel_open(pieces);
 }
 
 /* ---- F_778B (original code at 0x778B) ---- */

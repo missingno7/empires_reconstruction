@@ -13,7 +13,7 @@ void score_panel_clear(void)
 }
 
 /* ---- F_9871 (original code at 0x9871) ---- */
-void roundend_draw_marker(void)
+void roundend_draw_marker(struct score_position panel)
 {
-    gfx_wipe_rect(0, 0x168, 40, 29, score_panel_x, score_panel_y);
+    gfx_wipe_rect(0, 0x168, 40, 29, panel.x, panel.y);
 }

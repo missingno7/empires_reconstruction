@@ -11,18 +11,12 @@
  */
 #include "resource.h"
 #include "decode.h"
+#include "archive_files.h"
+#include "game_wait.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <dirent.h>
-#include <strings.h>
-#endif
 
 /* ---- Historical DGROUP objects this subsystem owns (state_ownership.json:
  * portable/resource) -------------------------------------------------- */
@@ -73,98 +67,6 @@ void resource_set_asset_dir(const char *dir)
     g_asset_dir[sizeof(g_asset_dir) - 1] = '\0';
 }
 
-static void join_path(char *out, size_t out_sz, const char *dir, const char *name)
-{
-    size_t len = strlen(dir);
-    if (len > 0 && dir[len - 1] != '/' && dir[len - 1] != '\\') {
-        snprintf(out, out_sz, "%s/%s", dir, name);
-    } else {
-        snprintf(out, out_sz, "%s%s", dir, name);
-    }
-}
-
-/* Case-insensitive directory scan fallback: the historical row names carry
- * a drive prefix ("A:\\AE000.DAT"); the port drops it and looks the file up
- * by name, then case-insensitively if the exact name is not present. */
-static int case_insensitive_find(const char *dir, const char *want, char *out, size_t out_sz)
-{
-#ifdef _WIN32
-    char pattern[1024];
-    WIN32_FIND_DATAA fd;
-    HANDLE h;
-
-    snprintf(pattern, sizeof(pattern), "%s\\*", dir);
-    h = FindFirstFileA(pattern, &fd);
-    if (h == INVALID_HANDLE_VALUE) {
-        return -1;
-    }
-    do {
-        if (_stricmp(fd.cFileName, want) == 0) {
-            join_path(out, out_sz, dir, fd.cFileName);
-            FindClose(h);
-            return 0;
-        }
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
-    return -1;
-#else
-    DIR *d = opendir(dir);
-    struct dirent *ent;
-
-    if (!d) {
-        return -1;
-    }
-    while ((ent = readdir(d)) != NULL) {
-        if (strcasecmp(ent->d_name, want) == 0) {
-            join_path(out, out_sz, dir, ent->d_name);
-            closedir(d);
-            return 0;
-        }
-    }
-    closedir(d);
-    return -1;
-#endif
-}
-
-static int read_whole_file(const char *path, uint8_t **out_data, long *out_size)
-{
-    FILE *f;
-    long sz;
-    uint8_t *buf;
-
-    f = fopen(path, "rb");
-    if (!f) {
-        return -1;
-    }
-    if (fseek(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        return -1;
-    }
-    sz = ftell(f);
-    if (sz < 0) {
-        fclose(f);
-        return -1;
-    }
-    if (fseek(f, 0, SEEK_SET) != 0) {
-        fclose(f);
-        return -1;
-    }
-    buf = (uint8_t *)malloc(sz > 0 ? (size_t)sz : 1);
-    if (!buf) {
-        fclose(f);
-        return -1;
-    }
-    if (sz > 0 && fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
-        fclose(f);
-        free(buf);
-        return -1;
-    }
-    fclose(f);
-    *out_data = buf;
-    *out_size = sz;
-    return 0;
-}
-
 static void apply_save_overlays(int dir);
 
 int resource_archive_open(int dir)
@@ -178,12 +80,12 @@ int resource_archive_open(int dir)
         return -1;
     }
 
-    join_path(path, sizeof(path), g_asset_dir, kArchiveNames[dir]);
-    if (read_whole_file(path, &data, &size) != 0) {
-        if (case_insensitive_find(g_asset_dir, kArchiveNames[dir], path, sizeof(path)) != 0) {
+    machine_join_path(path, sizeof(path), g_asset_dir, kArchiveNames[dir]);
+    if (machine_read_file(path, &data, &size) != 0) {
+        if (machine_find_file(g_asset_dir, kArchiveNames[dir], path, sizeof(path)) != 0) {
             return -1;
         }
-        if (read_whole_file(path, &data, &size) != 0) {
+        if (machine_read_file(path, &data, &size) != 0) {
             return -1;
         }
     }
@@ -237,7 +139,7 @@ static void overlay_path(char *out, size_t out_sz, int dir, unsigned index)
 {
     char name[32];
     snprintf(name, sizeof name, "AE00%d_%03u.rec", dir, index);
-    join_path(out, out_sz, g_save_dir, name);
+    machine_join_path(out, out_sz, g_save_dir, name);
 }
 
 static void apply_save_overlays(int dir)
@@ -259,7 +161,7 @@ static void apply_save_overlays(int dir)
             continue;
         }
         overlay_path(path, sizeof path, dir, i);
-        if (read_whole_file(path, &bytes, &n) != 0)
+        if (machine_read_file(path, &bytes, &n) != 0)
             continue;
         if (o2 >= o1 + 2u && (uint32_t)n == o2 - o1 - 2u)
             memcpy(a->data + o1 + 2u, bytes, (size_t)n);
@@ -278,7 +180,6 @@ int resource_file_write_record(dos_uint index, const void *data)
     uint32_t o1, o2;
     dos_int length;
     char path[1024];
-    FILE *f;
 
     if (group > 2u || (!g_archives[group].is_open && resource_archive_open((int)group) != 0)) {
         g_failure_fn((int)group, "write: archive not open");
@@ -304,17 +205,9 @@ int resource_file_write_record(dos_uint index, const void *data)
         return 0;
     }
     overlay_path(path, sizeof path, (int)group, slot);
-    f = fopen(path, "wb");
-    if (!f) {
-        /* Save-slot writes fail outright (docs/current/portability-boundaries.md
-         * section 9): report, do not retry. */
-        g_failure_fn((int)group, "write: cannot create save overlay");
-        return -1;
-    }
-    size_t written = fwrite(data, 1, size, f);
-    int closed = fclose(f);
-    if (written != size || closed != 0) {
-        g_failure_fn((int)group, "write: cannot finish save overlay");
+    const char *failure = machine_write_overlay(path, data, size);
+    if (failure) {
+        g_failure_fn((int)group, failure);
         return -1;
     }
     memcpy(a->data + o1 + 2u, data, size);
@@ -427,15 +320,6 @@ static void sprite_sheet_decode_indexed(uint8_t *p)
     }
 }
 
-#ifdef EMPIRES_ROUTE_OBSERVERS
-static resource_load_observer_fn load_observer;
-
-void resource_set_load_observer(resource_load_observer_fn observer)
-{
-    load_observer = observer;
-}
-#endif
-
 /* ---- F_656C -- resource_load_record ------------------------------------ */
 static dos_int load_record(dos_uint packed)
 {
@@ -517,16 +401,10 @@ static dos_int load_record(dos_uint packed)
 
 dos_int resource_load_record(dos_uint packed)
 {
-#ifdef EMPIRES_ROUTE_OBSERVERS
-    if (load_observer)
-        load_observer(false, packed);
+    game_host_wait(GAME_WAIT_CONTENT, packed);
     dos_int size = load_record(packed);
-    if (load_observer)
-        load_observer(true, (dos_uint)size);
+    game_host_content_ready(packed, (dos_uint)size);
     return size;
-#else
-    return load_record(packed);
-#endif
 }
 
 /* ---- F_684A -- resource_load_record_alloc ------------------------------ */

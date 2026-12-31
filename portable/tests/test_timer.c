@@ -12,6 +12,7 @@
  * the three stand-in bodies are exercised at runtime.
  */
 #include "timer.h"
+#include "game_wait.h"
 
 #include <stdio.h>
 
@@ -50,6 +51,27 @@ static void test_wait_ticks_zero(void)
     timer_ticks = 50;
     timer_wait_ticks(0); /* deadline already met: must not tick at all */
     CHECK(timer_ticks == 50);
+}
+
+static void pump_deadline(void *context, const struct game_wait_request *request)
+{
+    struct game_wait_request *observed = context;
+    *observed = *request;
+    while (timer_ticks < request->target)
+        timer_service_tick();
+}
+
+static void test_host_services_wait(void)
+{
+    struct game_wait_request observed = {0};
+    timer_ticks = 100;
+    game_host_set_wait_handler(pump_deadline, &observed);
+    timer_wait_ticks(5);
+    game_host_set_wait_handler(NULL, NULL);
+    CHECK(observed.reason == GAME_WAIT_DEADLINE);
+    CHECK(observed.tick == 100);
+    CHECK(observed.target == 105);
+    CHECK(timer_ticks == 105);
 }
 
 static void test_deadline_arm_wait_reached(void)
@@ -115,6 +137,7 @@ int main(void)
     test_tick_stepping();
     test_wait_ticks_advances();
     test_wait_ticks_zero();
+    test_host_services_wait();
     test_deadline_arm_wait_reached();
     test_sign_extension_negative_n();
     test_wraparound_near_0xffffffff();

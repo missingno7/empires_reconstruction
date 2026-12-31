@@ -305,15 +305,8 @@ extern uint8_t DATA_0109F0_NO[3];
 /* DATA_0109F3_PAD  DS:0DC3  size 1  (flat, component DATA_0109F3_PAD) */
 extern uint8_t DATA_0109F3_PAD[1];
 
-/* gdc4  DS:0DC4  size 4  (flat, component DATA_0109F3_PAD) */
-extern dos_char *gdc4;
-
-/* g0dc8  DS:0DC8  size 4  (flat, component DATA_0109F3_PAD) */
-extern dos_uint *g0dc8;
-#define gdc8 g0dc8
-
 /* g0dcc  DS:0DCC  size 960  (flat, component DATA_0DCC) */
-extern struct g0dcc_entry g0dcc[40];
+extern const struct round_script round_scripts[40];
 /* DATA_0DCC (recipe component id; nothing points at it) */
 
 /* a1271  DS:1271  size 48  (flat, component DATA_1271) */
@@ -321,9 +314,6 @@ extern uint8_t a1271[48];
 /* DATA_1271 (recipe component id; nothing points at it) */
 #define g1271 a1271
 
-/* g12a1  DS:12A1  size 12  (flat, component DATA_10ED1) */
-/* code-pointer table -- resolved via layout/production-plan.json publics */
-extern void (*g12a1[6])(void);
 /* DATA_10ED1 (recipe component id; nothing points at it) */
 
 /* PAD_10EDD  DS:12AD  size 3  (flat, component PAD_10EDD) */

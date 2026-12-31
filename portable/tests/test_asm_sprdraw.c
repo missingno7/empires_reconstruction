@@ -25,6 +25,7 @@
  * closure -- see test_asm_sprites.c's identical stub for the rationale.
  * Not exercised by any test in this file. */
 
+static struct beam_plane test_beam;
 static int g_failures = 0;
 
 static void fail(const char *test, const char *what)
@@ -108,7 +109,7 @@ static void test_queue_draws_appends_records_and_blits(void)
     make_frame_bitmap(0, 0xAA);
     make_frame_bitmap(1, 0xBB);
 
-    sprite_table_queue_draws();
+    sprite_table_queue_draws(&test_beam);
 
     check(t, g2f30[0] == 2, "g2f30 record count == 2");
     check(t, g2f30[1] == 0x30 && g2f30[2] == 10 && g2f30[3] == 20 && g2f30[4] == 0x0F && g2f30[5] == 0x1E,
@@ -146,15 +147,15 @@ static void test_animated_tile_tick_throttle_and_redraw_sequence(void)
 
     g0a20[0] = 3; g0a20[1] = 0; /* two calls before this one already happened */
 
-    animated_tile_tick(); /* counter 3->2: no tick */
+    animated_tile_tick(&test_beam); /* counter 3->2: no tick */
     {
         dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
         check(t, val == 2, "counter decrements when not yet due");
     }
     check(t, g3924[30][10] == 0, "no redraw happens before the counter reaches 0");
 
-    animated_tile_tick(); /* 2->1 */
-    animated_tile_tick(); /* 1->0: tick runs now */
+    animated_tile_tick(&test_beam); /* 2->1 */
+    animated_tile_tick(&test_beam); /* 1->0: tick runs now */
 
     {
         dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
@@ -199,7 +200,7 @@ static void test_animated_tile_tick_skips_when_raycast_trail_active(void)
     set_objtab_record(0, 5, 30, (dos_uchar)(SPRITE_ANIM_FLAG_ARMED | 3));
     g0a20[0] = 1; g0a20[1] = 0; /* would tick on this very call if not gated */
 
-    animated_tile_tick();
+    animated_tile_tick(&test_beam);
 
     dos_uint val = (dos_uint)(g0a20[0] | (g0a20[1] << 8));
     check(t, val == 1, "raycast_trail_active != 0 must skip the routine entirely, including the counter decrement");
@@ -222,7 +223,7 @@ static void test_sprite_record_adjust_draw_advances_and_redraws(void)
 
     memset(g3924[12 + 0x148], 0x33, GFX_ROW_BYTES_VGA);
 
-    sprite_record_adjust_draw(1); /* NOTE: no "armed" bit test in this routine, unlike animated_tile_tick */
+    sprite_record_adjust_draw(&test_beam, 1); /* NOTE: no "armed" bit test in this routine, unlike animated_tile_tick */
 
     {
         dos_uchar flags = g_objtab_buf[1 + 1 * 3 + 2];

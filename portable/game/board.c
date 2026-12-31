@@ -448,7 +448,7 @@ dos_uchar *record_table_level4_ptr(void)
 /* F_2AE2 -- the board redraw.  Plain C.  The module is on the TASM path:
    the two  83 E3 3F  (and bx,3fh) at 2C31 and 2D78 are the short AND form
    TASM picks and TCC's own writer does not. */
-void board_redraw_paint(void)
+void board_redraw_paint(struct beam_plane *beam)
 {
     dos_uchar c;
     dos_uchar *p;
@@ -459,6 +459,7 @@ void board_redraw_paint(void)
     dos_int w2;
     dos_int i, j;
 
+    beam_plane_reset(beam, display_mode == 5 && campaign_round_node_cursor != 0x2a);
     if (campaign_round_node_cursor == 0x2a)
         return;
     record_table_root = board_records + 0x2ca;
@@ -584,7 +585,7 @@ void board_redraw_paint(void)
             board_records[w2] = board_records[w2 + 0x26] = 7;
     }
     if (*(g40d0 = (dos_char *)p) != 0)
-        sprite_table_queue_draws();
+        sprite_table_queue_draws(beam);
     g96 = 0x9f;
 }
 
@@ -593,7 +594,7 @@ void board_redraw_paint(void)
 /* F_31C4 -- scroll the board into view, redraw the frame, scroll it out.
    si is the row cursor in both loops; ui_gfx_blob is copied into rect_queue_write_ptr as a far
    pointer (les bx / mov es / mov bx). */
-void board_scroll_transition(void)
+void board_scroll_transition(struct game_session *game)
 {
     dos_int y;
 
@@ -611,13 +612,13 @@ void board_scroll_transition(void)
     }
     gbc = 0;
     sound_stop_reset();
-    puzzle_run();
-    board_redraw_paint();
+    puzzle_run(&game->puzzle);
+    board_redraw_paint(&game->beam);
     gfx_wipe_rect(8, 0xc8, 0x130, 0x90, 8, 0x10);
     board_actors_draw(0);
     sprite_draw_cursor();
     gfx_box(8, 0x10, 0x130, 0x90);
-    hud_panel_open();
+    hud_panel_open(game->puzzle.pieces);
     gbc = 1;
     rect_queue_write_ptr = ui_gfx_blob;
     if (g072e == 0x13) {
@@ -636,11 +637,11 @@ void board_scroll_transition(void)
 
 
 /* ---- F_329F (original code at 0x329F) ---- */
-void board_record_index_select(void)
+void board_record_index_select(struct beam_plane *beam)
 {
     gfx_tween_scene_reset();
     board_records = (dos_char *)&g43b4[board_record_index];
-    board_redraw_paint();
+    board_redraw_paint(beam);
     rect_queue_write_ptr = ui_gfx_blob;
     gfx_wipe_rect(8, 0xc8, 0x130, 0x90, 8, 0x10);
     g40ce = gbc = 0;
@@ -673,7 +674,7 @@ dos_int f32fa(dos_int a)
 
 /* ---- F_338A (original code at 0x338A) ---- */
 /* F_338A -- dispatch one scripted event stream and animate its unit. */
-void board_run_unit_script(dos_uchar *s)
+void board_run_unit_script(struct beam_plane *beam, dos_uchar *s)
 {
     dos_int w, v, u, i, n, k;
     dos_uchar c;
@@ -721,7 +722,7 @@ void board_run_unit_script(dos_uchar *s)
             if (c & 0x10)
                 f32fa(c & 0xf);
             else if (c & 0x40)
-                sprite_record_adjust_draw(c & 0xf);
+                sprite_record_adjust_draw(beam, c & 0xf);
             else
                 f250c(c);
         } else if ((c & 0x30) == 0) {

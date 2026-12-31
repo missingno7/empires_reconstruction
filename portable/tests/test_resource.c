@@ -77,7 +77,7 @@ static int load_golden_manifest(const char *path)
                     commit_record(&cur);
                 }
                 memset(&cur, 0, sizeof cur);
-                strncpy(cur.key, key, sizeof(cur.key) - 1);
+                snprintf(cur.key, sizeof cur.key, "%.31s", key);
                 in_record = 1;
             }
         } else if (in_record && starts_with_indent(line, 4) && line[4] == '"') {
@@ -92,7 +92,7 @@ static int load_golden_manifest(const char *path)
                 cur.s = s;
                 cur.have_data = 1;
             } else if (sscanf(line + 4, "\"sha256\": \"%64[^\"]\"", strval) == 1) {
-                strncpy(cur.sha256, strval, sizeof(cur.sha256) - 1);
+                snprintf(cur.sha256, sizeof cur.sha256, "%.64s", strval);
                 cur.have_data = 1;
             } else if (sscanf(line + 4, "\"skipped\": \"%127[^\"]\"", strval) == 1) {
                 cur.skipped = 1;

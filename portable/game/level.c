@@ -170,7 +170,7 @@ dos_int chapter_map_sprites_wipe(void)
 }
 
 /* ---- F_B6CD (original code at 0xB6CD) ---- */
-dos_int level_chapter_driver(void)
+dos_int level_chapter_driver(struct game_session *game)
 {
     dos_int i;
     gfx_tween_scene_reset();
@@ -184,7 +184,7 @@ dos_int level_chapter_driver(void)
         timer_deadline_arm(24);
         rect_queue_write_ptr = ui_gfx_blob;
         chapter_map_sprites_wipe();
-        sprite_script_frame_driver();
+        sprite_script_frame_driver(game);
         if (rect_queue_write_ptr != ui_gfx_blob) rect_queue_flush();
         timer_deadline_wait();
         if (++i == 200) snd_flag2 = 0;
@@ -216,7 +216,7 @@ dos_int fb772(void)
 }
 
 /* ---- F_B7F9 (original code at 0xB7F9) ---- */
-void level_display_init(void)
+void level_display_init(struct game_session *game)
 {
     dos_int x, i;
 
@@ -231,7 +231,7 @@ void level_display_init(void)
         gfx_wipe_rect(x - 4, 355, 92, 117, x - 4, 27);
         gfx_copy_rect(x, 27, ui_gfx_shadow_a, 0);
         gb52f[33] += 4; gb52f[49] += 4; gb52f[65] += 4; gb52f[97] += 4; gb52f[129] += 4; gb52f[161] += 4;
-        sprite_script_frame_driver(); sprite_draw_cursor(); gfx_box(x - 4, 27, 96, 117); timer_deadline_wait();
+        sprite_script_frame_driver(game); sprite_draw_cursor(); gfx_box(x - 4, 27, 96, 117); timer_deadline_wait();
     }
     mus_flag = 0; sound_stop_reset(); sprite_draw_cursor();
     g96 = 488; gfx_copy_rect(x - 4, 355, ui_gfx_shadow_a, 0);
@@ -240,23 +240,23 @@ void level_display_init(void)
     for (i = 0; i < 20; i++) {
         timer_deadline_arm(24);
         rect_queue_write_ptr = ui_gfx_blob;
-        sprite_table_wipe_active(); sprite_script_frame_driver(); sprite_draw_cursor();
+        sprite_table_wipe_active(); sprite_script_frame_driver(game); sprite_draw_cursor();
         rect_queue_flush(); timer_deadline_wait();
     }
     for (i = 433; i <= 440; i++) board_records[i] = 7;
 }
 
 /* ---- F_B967 (original code at 0xB967) ---- */
-void level_exit_transition_run(void)
+void level_exit_transition_run(struct game_session *game)
 {
     *board_records = 7;
-    sprite_script_frame_driver();
+    sprite_script_frame_driver(game);
     rect_queue_flush();
     while (!gb6cf) {
         timer_deadline_arm(24);
         rect_queue_write_ptr = ui_gfx_blob;
         sprite_table_wipe_active();
-        sprite_script_frame_driver();
+        sprite_script_frame_driver(game);
         rect_queue_flush();
         timer_deadline_wait();
     }
@@ -265,7 +265,7 @@ void level_exit_transition_run(void)
 /* ---- F_B99F (original code at 0xB99F) ----
  * Board movement, jumping, collision response, and redraw loop.
  */
-dos_int level_run_loop(void)
+dos_int level_run_loop(struct game_session *game)
 {
     dos_ulong deadline;
     struct gb3af_entry saved[4];
@@ -288,7 +288,7 @@ dos_int level_run_loop(void)
         } else {
             if (!ended && !actor_state_table[24].flag) { ended = 1; delay = 20; }
             else if (delay && !--delay) {
-                if (slot_is_new_game()) level_display_init();
+                if (slot_is_new_game()) level_display_init(game);
                 else {
                     gbc = 0; slot_reset_for_new_game(); snd_flag2 = 0; while (g1784) ; snd_flag2 = 1;
                     dialog_run(&g1670); game_abort(GAME_RESTART);
@@ -301,7 +301,7 @@ dos_int level_run_loop(void)
             gbc = 1;
         }
         if (port_debug_take_complete_chamber_request()) {
-            level_exit_transition_run();
+            level_exit_transition_run(game);
             gbc = 0;
             return 1;
         }
@@ -352,7 +352,7 @@ walk:
             if (direction) { if (g72e > 8) g72e = 1; } else g72e = 0;
             g734 = 4;
             if (cursor_y < 70 && cursor_x > 90 && cursor_x < 210) {
-                level_exit_transition_run(); gbc = 0; return 1;
+                level_exit_transition_run(game); gbc = 0; return 1;
             }
         }
         if (key == 32) {
@@ -365,7 +365,7 @@ walk:
             }
         }
         if (hud_scroll_cooldown_ticks == 1) hud_scroll_cooldown_ticks = 0;
-        sprite_script_frame_driver();
+        sprite_script_frame_driver(game);
         if (once && !gc588 && actor_state_table[12].flag) {
             actor_state_table[12].rest[7] = 1; once = 0;
             g96 = 400; gfx_copy_rect(160, 274, (const uint8_t *)resource_ptr_table[29], 0); g96 = 159;
@@ -373,7 +373,7 @@ walk:
         if (g40ce && last != g40ce) hit = actor_record_table[0] - g40ce; else hit = -1;
         last = g40ce;
         if (cursor_x < 8) cursor_x = 8; else if (cursor_x > 272) cursor_x = 272;
-        if (raycast_trail_active) board_raycast_step();
+        if (raycast_trail_active) board_raycast_step(&game->beam);
         gfx_tween_tag = GFX_TWEEN_TAG_PLAYER;   /* frame interpolation: the player draws below (observer tag, see gfx_tween.h) */
         if (hurt) {
             hurt--;
@@ -410,7 +410,7 @@ frame_end:
 }
 
 /* ---- F_C0E0 (original code at 0xC0E0) ---- */
-dos_int level_play(void)
+dos_int level_play(struct game_session *game)
 {
     dos_int r;
     gbc = raycast_trail_active = 0;
@@ -425,20 +425,21 @@ dos_int level_play(void)
     sprite_draw_cursor();
     gfx_box(8, 16, 304, 144);
     resource_record_cache_reset(67);
-    r = level_run_loop();
+    r = level_run_loop(game);
     level_free_descriptor_table();
     return r;
 }
 
 /* ---- F_C15E (original code at 0xC15E) ---- */
-dos_int level_play_chapter(void)
+dos_int level_play_chapter(struct game_session *game)
 {
     hud_scroll_reset();
     if (!slot_is_new_game()) hud_scroll_move(-3); else hud_scroll_move(-4);
+    beam_plane_reset(&game->beam, false);
     campaign_round_node_cursor = 42; g722 = 0;
     menu_backdrop_paint();
-    if (!level_play()) return 0;
-    level_chapter_driver();
+    if (!level_play(game)) return 0;
+    level_chapter_driver(game);
     sound_voices_reset();
     return 1;
 }

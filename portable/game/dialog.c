@@ -59,7 +59,7 @@ void menu_list_source_set_players(void)
  * PORT: dialog_button1_label_off/dialog_button2_label_off historically held
  * raw DS near-pointer constants (0x0D9A/0x0DA9/0x0DB7/0x0DBC/0x0DC0)
  * into the button-caption strings; cross-checked against
- * recipes/data/*.json, these are exactly DATA_0109CA_BACK_PAGE ("Go Back a
+ * the recipe JSON files, these are exactly DATA_0109CA_BACK_PAGE ("Go Back a
  * Page"), DATA_0109D9_NEXT_PAGE ("See Next Page"), DATA_0109E7_DONE
  * ("Done"), DATA_0109EC_YES ("Yes") and DATA_0109F0_NO ("No") -- all
  * already available as named generated objects.  Paragraph/near-pointer
@@ -323,7 +323,7 @@ void dialog_restore_screen(void)
  * DATA_0109BB_CONTROL_CODES ({0x17,0x18}) immediately followed by
  * DATA_0109BD_CONTINUE (" to Continue") -- exactly the "\027\030 to
  * Continue" caption src/PROMPTS.C spells as a literal elsewhere.  Cross-
- * checked against recipes/data/*.json.  Paragraph/near-pointer arithmetic
+ * checked against the recipe JSON files.  Paragraph/near-pointer arithmetic
  * never survives the port (tu-porting-rules.md sec 6); the two literal
  * byte sequences are reproduced below and selected by the same historical
  * sentinel value dialog_button_str still holds. */

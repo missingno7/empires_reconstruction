@@ -50,11 +50,6 @@ int resource_archive_open(int dir);
  * display_mode == 5.  Returns the historical 16-bit `s` (decoded length as
  * computed by the original, including its `(int)o2 - (int)o1` truncation). */
 dos_int resource_load_record(dos_uint packed);
-/* Observe archive I/O before loading and after decoding a complete record. */
-#ifdef EMPIRES_ROUTE_OBSERVERS
-typedef void (*resource_load_observer_fn)(bool complete, dos_uint value);
-void resource_set_load_observer(resource_load_observer_fn observer);
-#endif
 
 /* Wrappers.  _alloc mallocs n bytes and copies; on allocation failure it
  * reports through the failure handler and exits.  _into copies n bytes to q. */

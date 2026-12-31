@@ -35,11 +35,6 @@ static void fail(const char *scenario, const char *what)
     g_failures++;
 }
 
-static void check(const char *scenario, int cond, const char *what)
-{
-    if (!cond) fail(scenario, what);
-}
-
 /* ---- local resource/voice block storage (sound.h's ES:DI model) ---- */
 #define RESOURCE_BLOCK_CAP 16384
 #define VOICE_BLOCK_SIZE 0x620

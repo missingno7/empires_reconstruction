@@ -10,12 +10,12 @@ if(MINGW)
   target_link_libraries(empires_route_core PUBLIC nuked_opl3)
   add_executable(observe_core EXCLUDE_FROM_ALL dos_route/observe_core.c)
   target_link_libraries(observe_core PRIVATE empires_route_core)
-  target_include_directories(observe_core PRIVATE ../gfx)
+  target_include_directories(observe_core PRIVATE ../presentation)
   foreach(entry IN ITEMS gfx_box gfx_blit_bitmap gfx_copy_rect video_load_palette
                         keyboard_read_blocking_hotkeys keyboard_poll_nonblocking
-                        dosio_bios_ticks cc_srand cc_rand slot_table_save
+                        dosio_bios_ticks game_random_seed game_random_next slot_table_save
                         timer_deadline_arm timer_deadline_wait timer_deadline_reached
-                        timer_wait_ticks timer_poll_until input_action_held sound_wait_for_cue)
+                        timer_wait_ticks timer_poll_until input_action_held)
     target_link_options(observe_core PRIVATE "-Wl,--wrap=${entry}")
   endforeach()
 endif()

@@ -284,11 +284,10 @@ static enum sprite_script_control op_call_caf1(struct actor_record *rec, dos_uin
     return SS_CONTINUE;
 }
 
-static enum sprite_script_control op_dispatch_2a2d(struct actor_record *rec, dos_uint *si, dos_uint idx)
+static enum sprite_script_control op_dispatch_2a2d(struct beam_plane *beam, dos_uint *si)
 {
     dos_uchar op1 = sprite_script_fetch_byte_operand(si);
-    (void)rec; (void)idx;
-    board_run_unit_script((dos_uchar *)record_field_skip_n((dos_int)op1));
+    board_run_unit_script(beam, (dos_uchar *)record_field_skip_n((dos_int)op1));
     return SS_CONTINUE;
 }
 
@@ -471,18 +470,17 @@ static enum sprite_script_control op_test_cursor_y_ge(struct actor_record *rec, 
     return SS_CONTINUE;
 }
 
-static enum sprite_script_control op_random_skip(struct actor_record *rec, dos_uint *si, dos_uint idx)
+static enum sprite_script_control op_random_skip(struct game_random *random, dos_uint *si)
 {
-    dos_uchar rand_lo = (dos_uchar)cc_rand();
+    dos_uchar rand_lo = (dos_uchar)game_random_next(random);
     dos_uchar operand = sprite_script_fetch_byte_operand(si);
-    (void)rec; (void)idx;
     if (rand_lo <= operand) sprite_script_skip_bytes(si);
     return SS_CONTINUE;
 }
 
 /* index == opcode byte == DATA_01037A_POINTER_TABLE[index]'s slot; see
  * the offset/label table in asm_sprites.h. */
-static const sprite_script_handler_fn sprite_script_dispatch[SPRITE_SCRIPT_OPCODE_COUNT] = {
+static const sprite_script_handler_fn sprite_script_dispatch[OP_RANDOM_SKIP] = {
     op_set_pc,                     /*  0 : 0x4cb2 */
     op_add_offset,                  /*  1 : 0x4cbc */
     op_call,                         /*  2 : 0x4cc2 */
@@ -491,7 +489,7 @@ static const sprite_script_handler_fn sprite_script_dispatch[SPRITE_SCRIPT_OPCOD
     op_timer_13,                        /*  5 : 0x4cd6 */
     op_timer_15,                         /*  6 : 0x4cdb */
     op_call_caf1,                         /*  7 : 0x4cef */
-    op_dispatch_2a2d,                      /*  8 : 0x4cfa */
+    NULL,                      /*  8 : 0x4cfa */
     op_dispatch_36f0,                       /*  9 : 0x4d0c */
     op_set_flag1,                            /* 10 : 0x4d17 */
     op_set_flag0,                             /* 11 : 0x4d1b */
@@ -510,10 +508,9 @@ static const sprite_script_handler_fn sprite_script_dispatch[SPRITE_SCRIPT_OPCOD
     op_test_cursor_x_ge,                                    /* 24 : 0x4e5e */
     op_test_cursor_y_le,                                     /* 25 : 0x4e6c */
     op_test_cursor_y_ge,                                      /* 26 : 0x4e78 */
-    op_random_skip,                                            /* 27 : 0x4e92 */
 };
 
-void sprite_script_frame_driver(void)
+void sprite_script_frame_driver(struct game_session *game)
 {
     dos_uint count = actor_record_table[0];
     dos_uint idx;
@@ -547,7 +544,11 @@ void sprite_script_frame_driver(void)
             dos_uchar op = SPRITE_SCRIPT_BASE[si]; si = (dos_uint)(si + 1); /* lodsb */
             enum sprite_script_control ctl;
 
-            if (op < SPRITE_SCRIPT_OPCODE_COUNT) {
+            if (op == OP_RANDOM_SKIP) {
+                ctl = op_random_skip(&game->random, &si);
+            } else if (op == OP_DISPATCH_2A2D) {
+                ctl = op_dispatch_2a2d(&game->beam, &si);
+            } else if (op < OP_RANDOM_SKIP) {
                 ctl = sprite_script_dispatch[op](rec, &si, idx);
             } else {
                 /* The historical jump has no bounds check: an opcode byte

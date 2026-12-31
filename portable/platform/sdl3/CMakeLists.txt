@@ -24,7 +24,7 @@ add_custom_command(TARGET empires POST_BUILD
           $<TARGET_FILE_DIR:empires>
   COMMENT "Copying SDL3 shared library next to empires.exe")
 
-# crash_win32.c names the library in a pragma that only MSVC reads.
+# crash_win32.c uses the Win32 stack-symbol API.
 if(WIN32)
   target_link_libraries(empires PRIVATE dbghelp)
 endif()

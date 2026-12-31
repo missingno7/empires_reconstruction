@@ -17,13 +17,14 @@
  * every place the ASM's own semantics were ambiguous and the decision
  * made here.
  *
- * asm/SOUND.ASM's public routines are the ONLY 8 with a src/*.C caller
+ * asm/SOUND.ASM's public routines are the ONLY 8 with a historical C sources caller
  * (docs/portable/asm-module-inventory.md sec 9 "C-facing entry points");
  * the other 33 are internal register-ABI helpers with no C caller and
  * become `static` functions here, in the same order/grouping the ASM
  * file's own "former module" banners use.
  */
 #include "game.h"
+#include "game_wait.h"
 #include "sound_driver_internal.h"
 #include "sync.h"
 #include "trace.h" /* a defensive iteration cap tripping is worth a trace line -- see the two "GUARD HIT" call sites below */
@@ -1416,7 +1417,7 @@ static void pit_channel2_set_divisor(dos_int ax)
  * Self-referential priority gate: only accepts n if it is <= the
  * currently armed mus_arg, compared UNSIGNED (ASM `ja`/jump-if-above) --
  * mus_arg's reset value is -1 (0xFFFF unsigned), so the very first call
- * after boot/reset always passes. Callers: ~15 src/*.C files (BOARD.C,
+ * after boot/reset always passes. Callers: ~15 historical C sources files (BOARD.C,
  * GAME.C, HITTEST.C, INTRO.C, LEVEL.C, PUZZLE.C, ROUNDEND.C, ...); also
  * asm/SPRITES.ASM's bytecode interpreter (ASM-to-ASM). */
 #ifdef EMPIRES_ROUTE_OBSERVERS
@@ -1461,7 +1462,7 @@ void stream_control_block_arm(dos_int n)
  * =========================================================================== */
 
 /* F_CB48 -- clear the on-flag and invalidate the cached stream index,
- * then close the speaker gate. Callers: ~11 src/*.C files. */
+ * then close the speaker gate. Callers: ~11 historical C sources files. */
 void sound_stop_reset(void)
 {
     sync_store_i16(&snd_on, 0);
@@ -1486,6 +1487,8 @@ void sound_wait_for_cue(void)
         sound_stop_reset();
         return;
     }
+    if (sound_cue_pending())
+        game_host_wait(GAME_WAIT_CUE, (dos_uint)mus_arg);
     while (sound_cue_pending()) {
         if (timer_service_is_manual())
             timer_service_tick();

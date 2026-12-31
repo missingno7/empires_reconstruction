@@ -368,57 +368,9 @@ extern dos_int dialog_button1_label_cx;
 extern dos_int dialog_button2_label_cx;
 #define gc12e dialog_button2_label_cx
 
-/* puzzle_piece_total  DS:C130  size 2 --  [extern puzzle_piece_total @ src/PUZZLE.C:13: int puzzle_piece_total] */
-extern dos_int puzzle_piece_total;
-#define gc130 puzzle_piece_total
+/* Puzzle state is owned by struct game_session. */
 
-/* gc132_tile  DS:C132  size 2 -- manual override (tools/portable/datagen_overrides.json) */
-extern struct gc316_tile gc132_tile;
-
-/* puzzle_solved_flag  DS:C134  size 1 --  [extern puzzle_solved_flag @ src/PUZZLE.C:14: char puzzle_held_piece, gc133, puzzle_solved_flag, puzzle_cursor_col, puzzle_cursor_row] */
-extern dos_char puzzle_solved_flag;
-#define gc134 puzzle_solved_flag
-
-/* puzzle_cursor_col  DS:C135  size 1 --  [extern puzzle_cursor_col @ src/PUZZLE.C:14: char puzzle_held_piece, gc133, puzzle_solved_flag, puzzle_cursor_col, puzzle_cursor_row] */
-extern dos_char puzzle_cursor_col;
-#define gc135 puzzle_cursor_col
-
-/* gc136  DS:C136  size 480 --  [extern gc136 @ src/PUZZLE.C:44: char gc136[][240]] */
-extern dos_char gc136[2][240];
-
-/* puzzle_grid  DS:C316  size 48 --  [extern puzzle_grid @ include/GC316.H:13: struct gc316_tile puzzle_grid[4][6]] */
-extern struct gc316_tile puzzle_grid[4][6];
-#define gc316 puzzle_grid
-
-/* puzzle_cursor_row  DS:C346  size 1 --  [extern puzzle_cursor_row @ src/PUZZLE.C:14: char puzzle_held_piece, gc133, puzzle_solved_flag, puzzle_cursor_col, puzzle_cursor_row] */
-extern dos_char puzzle_cursor_row;
-#define gc346 puzzle_cursor_row
-
-/* score_panel_x  DS:C34E  size 2 --  [extern score_panel_x @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int score_panel_x;
-#define gc34e score_panel_x
-
-/* score_panel_y  DS:C350  size 2 --  [extern score_panel_y @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int score_panel_y;
-#define gc350 score_panel_y
-
-/* gc352  DS:C352  size 2 --  [extern gc352 @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int gc352;
-
-/* gc354  DS:C354  size 2 --  [extern gc354 @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int gc354;
-
-/* gc356  DS:C356  size 3 --  [extern gc356 @ src/ROUNDEND.C:28: char gc356[]] */
-extern dos_char gc356[3];
-
-/* gc359  DS:C359  size 2 --  [extern gc359 @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int gc359;
-
-/* gc35b  DS:C35B  size 2 --  [extern gc35b @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int gc35b;
-
-/* gc35d  DS:C35D  size 2 --  [extern gc35d @ src/ANIMFRAM.C:7: int score_panel_x, score_panel_y, gc352, gc354, gc359, gc35b, gc35d] */
-extern dos_int gc35d;
+/* Round trial and score positions have explicit owners. */
 
 /* slot_transfer_table  DS:C360  size 270 --  [extern slot_transfer_table @ include/C470.H:29: struct c470_record slot_transfer_table[10]] */
 extern struct c470_record slot_transfer_table[10];
@@ -600,9 +552,6 @@ extern dos_uint gca6d[11];
 #define gb52f ((dos_int *)(level_state_block + 385))
 #define gb6cf (*(dos_uchar *)(level_state_block + 801))
 /* t4 -> (buf[1]) (short (<4 chars); no macro. See state-map.md "Short aliases") */
-#define puzzle_held_piece (gc132_tile.kind)
-#define gc133 (gc132_tile.rot)
-#define gc132 (gc132_tile.kind)
 #define gc563 (slot_table[9].text[0])
 
 #endif /* PORTABLE_GAME_STATE_H */

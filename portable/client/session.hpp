@@ -24,7 +24,7 @@ class Session {
     void publish(const empires_frame& frame);
 public:
     Audio audio;
-    explicit Session(const empires_session_config& config);
+    explicit Session(const empires_session_config& config, const empires_host_options* options = nullptr);
     void use_packs(const Packs& packs);
     using Publication = std::function<void(const empires_frame&)>;
     const empires_frame& advance(std::uint32_t tick, std::span<const empires_action> actions = {},

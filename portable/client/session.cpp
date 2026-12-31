@@ -19,8 +19,8 @@ void expand(const empires_frame& frame, std::span<const std::uint8_t> indices,
 }
 }
 
-Session::Session(const empires_session_config& config)
-    : run_(empires_session_create(&config), empires_session_destroy)
+Session::Session(const empires_session_config& config, const empires_host_options* options)
+    : run_(empires_session_create_with_options(&config, options), empires_session_destroy)
 {
     if (!run_)
         throw std::runtime_error("Could not start Ancient Empires");

@@ -4,7 +4,7 @@ target_compile_features(empires_client PUBLIC cxx_std_20)
 set_target_properties(empires_client PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(empires_client PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
-set(EMPIRES_HOST_SOURCES host.cpp host_menu.cpp startup.cpp targets.cpp touch_layout.cpp)
+set(EMPIRES_HOST_SOURCES host.cpp startup.cpp targets.cpp touch_layout.cpp)
 if(ANDROID)
   add_library(empires_definitive SHARED main.cpp ${EMPIRES_HOST_SOURCES})
   set_target_properties(empires_definitive PROPERTIES OUTPUT_NAME main

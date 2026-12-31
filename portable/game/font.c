@@ -1,12 +1,6 @@
 /* src/FONT.C: Font sheet selection and proportional text measurement/wrapping. */
 #include "game.h"
 
-#ifdef EMPIRES_DEBUG_FIXTURE
-const uint8_t *gc0e0;
-dos_uint gc0e4;
-#endif
-
-
 /* ---- F_6CA6 (original code at 0x6CA6) ---- */
 /* F_6CA6 -- index the far resource table and publish three spans.  Historical
    body was hand-written asm (comment at src/FONT.C:9-16): load the i-th far
@@ -69,10 +63,6 @@ dos_int text_line_width(dos_char *s)
     const uint8_t *widths = NULL;
     if (font->sheet)
         widths = font->sheet + font->width_offset;
-#ifdef EMPIRES_DEBUG_FIXTURE
-    else if (gc0e0)
-        widths = gc0e0 + gc0e4;
-#endif
     if (!widths)
         return 0;
     dos_char c;

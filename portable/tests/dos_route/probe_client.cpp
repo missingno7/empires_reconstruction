@@ -27,17 +27,19 @@ void require(bool condition, std::string_view message)
 void storage(const fs::path& out)
 {
     fs::create_directories(out / "old");
-    std::ofstream(out / "old.json") << R"({"audio":{"music_volume":80,"sound_volume":43},"video":{"fullscreen":true,"integer_scaling":true},"paths":{"saves":"previous"}})";
-    Settings old;
-    old.load(out / "old.json");
-    require(old.music == 80 && old.effects == 43 && old.fullscreen && old.integer_scale &&
-            old.import_saves == "previous", "SDL settings import failed");
-    old.touch = true;
-    old.store(out / "client.json");
+    const auto settings = out / "settings.json";
+    std::ofstream(settings) << R"({"music_volume":80,"sound_effects_volume":43,"fullscreen":true,"integer_scaling":true,"touch_controls":true,"interpolation":false,"debug":true,"data_directory":"data"})";
+    Settings initial;
+    initial.load(settings);
+    require(initial.music == 80 && initial.effects == 43 && initial.fullscreen && initial.integer_scale &&
+            initial.touch && !initial.smooth_motion && initial.debug && initial.assets == "data",
+            "Settings did not load");
+    initial.store(settings);
     Settings current;
-    current.load(out / "client.json");
-    require(current.touch && current.effects == old.effects && current.import_saves == old.import_saves,
-            "Client settings round trip failed");
+    current.load(settings);
+    require(current.music == 80 && current.effects == 43 && current.fullscreen && current.integer_scale &&
+            current.touch && !current.smooth_motion && current.debug && current.assets == "data",
+            "Settings round trip failed");
     Saves::Payload active{}, transfer{};
     for (std::size_t i = 0; i < active.size(); ++i) {
         active[i] = static_cast<std::uint8_t>(i);

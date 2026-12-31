@@ -52,7 +52,7 @@ void Host::prove_puzzle(const fs::path& out, std::istream& tape, unsigned stop)
         throw std::runtime_error("Puzzle drag did not run the original pickup and placement actions");
 }
 
-void Host::prove_touch(const fs::path& out)
+void Host::prove_touch(const fs::path& out, std::string_view proof)
 {
     const auto require = [](bool condition, const char* message) {
         if (!condition) throw std::runtime_error(message);
@@ -64,7 +64,10 @@ void Host::prove_touch(const fs::path& out)
     std::array<def::Box, 2> classic_bounds{};
     const auto mark = [&](const char* name) {
         std::size_t layout = 0;
-        for (const auto& [width, height] : {std::pair{1920, 1200}, std::pair{2400, 1080}}) {
+        const auto sizes = proof.empty()
+            ? std::array{std::pair{1920, 1200}, std::pair{2400, 1080}}
+            : std::array{std::pair{960, 600}, std::pair{1920, 1200}};
+        for (const auto& [width, height] : sizes) {
             display_.set_window_size(width, height);
             draw_game();
             const auto view = def::Box{int(picture_bounds_.x), int(picture_bounds_.y),
@@ -72,7 +75,6 @@ void Host::prove_touch(const fs::path& out)
             if (!classic_bounds[layout].w) classic_bounds[layout] = view;
             if (name_entry()) require(view.h < classic_bounds[layout].h, "Name keyboard did not reserve space");
             else require(view == classic_bounds[layout], "Picture scale or position changed across screens");
-            if (menu_.is_open()) require(menu_.row_height() >= minimum_target_, "Settings targets are too small");
             if (chamber_controls()) {
                 const auto button = touch_->screen(1);
                 require(button.w >= minimum_target_ && button.y + button.h <= view.y + view.h * 162 / 200,
@@ -113,17 +115,15 @@ void Host::prove_touch(const fs::path& out)
     };
     step(30);
     mark("01-title");
-    const auto back = [&] {
+    const auto scan = [&](SDL_Scancode code) {
         SDL_Event e{};
         e.type = SDL_EVENT_KEY_DOWN;
-        e.key.scancode = SDL_SCANCODE_AC_BACK;
+        e.key.scancode = code;
         event(e);
+        step(12);
     };
-    back();
-    require(menu_.is_open(), "Android Back at title did not open settings");
-    mark("09-settings");
-    back();
-    require(!menu_.is_open(), "Android Back did not close settings");
+    scan(SDL_SCANCODE_F10);
+    require(screen_ == EMPIRES_TITLE && actions_.empty(), "F10 opened Options at the title");
     for (int attempt = 0; attempt < 30 && screen_ == EMPIRES_TITLE; ++attempt) {
         click(EMPIRES_CONTINUE);
         step(55);
@@ -165,6 +165,98 @@ void Host::prove_touch(const fs::path& out)
     click(EMPIRES_MENU_TAB, 2);
     require(screen_ == EMPIRES_OPEN_MENU, "Menu bar did not open Options");
     mark("07-menu");
+    require(std::ranges::count(targets_, EMPIRES_MENU_ROW, &empires_target::kind) == 9,
+            "Options did not publish all desktop rows");
+    if (proof == "--options" || proof == "--settings") {
+        click(EMPIRES_MENU_ROW, 2);
+        require(screen_ == EMPIRES_DIALOG, "Music Volume did not open");
+        mark("09-music-volume");
+        click(EMPIRES_VOLUME_CONTROL, 1);
+        require(config_.music == 110, "Touch did not preview the volume");
+        Settings saved;
+        saved.load(config_path_);
+        require(saved.music == 100, "A preview was written to disk");
+        click(EMPIRES_VOLUME_CONTROL, 3);
+        require(config_.music == 100 && screen_ == EMPIRES_OPEN_MENU, "Cancel did not restore the volume");
+        click(EMPIRES_MENU_ROW, 4);
+        require(!targets_.empty() && targets_.back().kind == EMPIRES_VOLUME_CONTROL && targets_.back().item == 1,
+                "Sound Effects Volume did not publish the percentage");
+        const auto slider = targets_.back();
+        touch({int(picture_bounds_.x + picture_bounds_.w * (slider.x + slider.width * .5f) / 320),
+               int(picture_bounds_.y + picture_bounds_.h * (slider.y + slider.height * .5f) / 200), 1, 1});
+        require(config_.effects == 110, "Tapping the percentage did not preview effects volume");
+        click(EMPIRES_VOLUME_CONTROL, 2);
+        saved.load(config_path_);
+        require(saved.effects == 110 && saved.music == 100, "Keep did not save only the committed volume");
+        click(EMPIRES_MENU_ROW, 5);
+        mark("11-interpolation");
+        tap(EMPIRES_RIGHT);
+        step(3);
+        require(config_.smooth_motion, "Interpolation selection did not preview");
+        click(EMPIRES_DIALOG_BUTTON, 1);
+        step(30);
+        saved.load(config_path_);
+        require(saved.smooth_motion, "Interpolation did not persist");
+        tap(EMPIRES_CANCEL);
+        step(5);
+        require(screen_ == EMPIRES_CHAMBER, "Esc did not close F3");
+        SDL_Event focus{};
+        focus.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+        event(focus);
+        const auto paused_at = clock_.target();
+        step(12);
+        require((pauses_ & focus_pause) && clock_.target() == paused_at, "Focus loss did not pause the clock");
+        focus.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+        event(focus);
+        step(3);
+        require(!(pauses_ & focus_pause) && clock_.target() > paused_at, "Focus gain did not resume the clock");
+        scan(SDL_SCANCODE_F10);
+        require(screen_ == EMPIRES_OPEN_MENU, "F10 did not open F3 during play");
+        tap(EMPIRES_CANCEL);
+        step(5);
+        SDL_Event start{};
+        start.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        start.gbutton.button = SDL_GAMEPAD_BUTTON_START;
+        event(start);
+        step(12);
+        require(screen_ == EMPIRES_OPEN_MENU, "Start did not open F3 during play");
+        require(std::ranges::none_of(targets_, [](auto t) { return t.kind == EMPIRES_MENU_TAB && t.item == 3; }),
+                "F4 was published with debug off");
+        click(EMPIRES_MENU_ROW, 7);
+        tap(EMPIRES_RIGHT);
+        step(3);
+        require(config_.integer_scale, "Integer Scaling did not preview");
+        tap(EMPIRES_CANCEL);
+        step(3);
+        require(!config_.integer_scale && screen_ == EMPIRES_OPEN_MENU, "Integer Scaling did not revert");
+        click(EMPIRES_MENU_ROW, 8);
+        tap(EMPIRES_RIGHT);
+        step(3);
+        require(!config_.touch, "Touch Controls did not preview");
+        tap(EMPIRES_CANCEL);
+        step(3);
+        require(config_.touch && screen_ == EMPIRES_OPEN_MENU, "Touch Controls did not revert");
+        return;
+    }
+    if (proof == "--debug") {
+        click(EMPIRES_MENU_TAB, 3);
+        require(std::ranges::count(targets_, EMPIRES_MENU_ROW, &empires_target::kind) == 3,
+                "Debug did not publish its three rows");
+        mark("12-debug");
+        click(EMPIRES_MENU_ROW, 2);
+        click(EMPIRES_DIALOG_BUTTON, 1);
+        step(30);
+        click(EMPIRES_MENU_ROW, 1);
+        for (int i = 0; i < 250 && screen_ != EMPIRES_PUZZLE; ++i) {
+            step(1);
+            if (screen_ == EMPIRES_DIALOG) touch({8, 8, 1, 1});
+        }
+        require(screen_ == EMPIRES_PUZZLE, "Collect All Pieces did not enter the real puzzle");
+        require(std::ranges::count_if(game_.scene().objects(), [](const auto& object) {
+            return object.role == "puzzle-piece";
+        }) == 12, "Collect All Pieces did not deal all twelve pieces");
+        return;
+    }
     touch({int(picture_bounds_.x + picture_bounds_.w / 2), int(picture_bounds_.y + picture_bounds_.h - 3), 1, 1});
     const auto home = touch_->screen(0);
     const def::Box thumb{home.x + home.w / 2 + 8, home.y + home.h / 2 - 16, 1, 1};
@@ -190,9 +282,18 @@ void Host::prove_touch(const fs::path& out)
     step(40);
     require(std::ranges::any_of(cues_, [](int cue) { return cue == 0 || cue == 16 || cue == 17 || cue == 20 || cue == 23; }),
             "The Use touch button did not trigger a tool");
-    back();
+    scan(SDL_SCANCODE_AC_BACK);
     step(12);
     require(screen_ == EMPIRES_DIALOG, "Android Back in the chamber did not open the exit dialog");
+    const auto back_choice = std::ranges::find_if(targets_, [](auto t) { return t.kind == EMPIRES_DIALOG_BUTTON && !t.item; });
+    require(back_choice != targets_.end(), "Exit dialog did not publish No");
+    click(EMPIRES_DIALOG_BUTTON, 0);
+    step(40);
+    click(EMPIRES_MENU_TAB, 1);
+    step(12);
+    require(screen_ == EMPIRES_OPEN_MENU, "File tab did not open");
+    click(EMPIRES_MENU_ROW, 4);
+    require(screen_ == EMPIRES_DIALOG, "File did not open Exit and Save");
     mark("10-exit-dialog");
     const auto yes = std::ranges::find_if(targets_, [](auto t) { return t.kind == EMPIRES_DIALOG_BUTTON && t.item == 1; });
     require(yes != targets_.end(), "Exit dialog did not publish Yes");

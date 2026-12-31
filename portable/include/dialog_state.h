@@ -17,6 +17,7 @@ struct dialog_button_layout {
 struct dialog_state {
     dos_int x, y, width, height;
     dos_int title_x;
+    dos_int body_x, body_y;
     dos_int text_inset_x, text_inset_y, body_inset_x;
     dos_int footer_x, footer_y;
     enum dialog_footer footer;
@@ -26,6 +27,10 @@ struct dialog_state {
 struct menu_state {
     const struct menu_catalog *catalog;
     dos_int enabled;
+    struct menu_catalog port_catalog;
+    struct menu_record port_records[4];
+    char options_text[160];
+    void (*options_callbacks[9])(void);
 };
 
 #endif

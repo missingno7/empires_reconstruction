@@ -146,6 +146,12 @@ struct game_session {
     struct surface_state surface;
     struct dialog_state dialog;
     struct menu_state menu;
+    struct empires_setting settings[EMPIRES_SETTING_COUNT];
+    void (*setting_sink)(void *, struct empires_setting_change);
+    void *setting_context;
+    struct {
+        bool enabled, unlimited_energy, complete_chamber, collect_pieces;
+    } debug;
     struct game_ui ui;
     struct game_scene *scene;
     struct art_raster *art;

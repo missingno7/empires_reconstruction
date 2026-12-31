@@ -19,12 +19,6 @@
 #define GFX_VRAM_W      320
 #define GFX_VRAM_H      200
 
-/* Bootstrap metrics used by the standalone debug-panel geometry fixture. */
-#ifdef EMPIRES_DEBUG_FIXTURE
-extern const uint8_t *gc0e0;
-extern dos_uint gc0e4;
-#endif
-
 /* Allocate the framebuffer and fill g3924 (src/VIDEO.C video_alloc_framebuffer:
  * w = 0x140 for display_mode 5, 0x50 for display_mode 2, 0xA0 otherwise). */
 void gfx_framebuffer_init(void);

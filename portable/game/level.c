@@ -338,6 +338,12 @@ dos_int level_run_loop(struct game_session *game)
             if (key == 13) hud_tab_next(); else if (key == 27) player_select_restart_confirm();
             game->surface.queue_dirty = 1;
         }
+        if (game->debug.complete_chamber) {
+            game->debug.complete_chamber = false;
+            level_exit_transition_run(game);
+            game->surface.queue_dirty = 0;
+            return 1;
+        }
         game->surface.dirty_next = game->archive.record; board_redraw_view(); sprite_table_wipe_active();
         if (game->raycast.active) sprite_slots_redraw();
         if (game->keyboard.right) {

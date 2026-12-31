@@ -85,6 +85,20 @@ dos_int turn_loop_run(struct game_session *game)
             else if (key == 0x1b) player_select_restart_confirm();
             game->surface.queue_dirty = 1;
         }
+        if (game->debug.complete_chamber) {
+            game->debug.complete_chamber = false;
+            game->surface.queue_dirty = 0;
+            return 1;
+        }
+        if (game->debug.collect_pieces) {
+            game->debug.collect_pieces = false;
+            while (game->puzzle.pieces < 12)
+                puzzle_deal_pieces(game);
+            game->board.place_puzzle_marker = 1;
+            sprite_draw_cursor();
+            rect_queue_flush();
+            board_scroll_transition(game);
+        }
         game->surface.dirty_next = game->archive.record;
         if ((obj = rect_table_hit_id((game->player.x >> 1) + 1, game->player.y + 1, 14, 0x27)) != 0 && obj != lastobj) {
             if (obj < 7) {

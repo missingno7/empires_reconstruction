@@ -12,12 +12,6 @@
 #include "game_funcs.h"  /* struct input (DIALOG.C-local) */
 #include "game_state.h"  /* a DATA pointer targets BSS state */
 
-/* dialog_box_w  (DS offset not known to any of the 7 symbol sources) */
-extern dos_int dialog_box_w;  /* defined in portable/game/dialog.c */
-
-/* gc0e4  (DS offset not known to any of the 7 symbol sources) */
-extern dos_uint gc0e4;  /* defined in portable/game/font.c */
-
 /* DATA_00FCC2  DS:0092  size 2  (flat, component DATA_00FCC2) */
 extern uint8_t DATA_00FCC2[2];
 

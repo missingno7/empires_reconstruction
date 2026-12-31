@@ -28,6 +28,25 @@ void Host::edges()
     input_.consume();
 }
 
+void Host::sync_pause()
+{
+    output_.pause(pauses_ || mute_);
+}
+
+void Host::setting_changed(const empires_setting_change& change)
+{
+    if (change.name == EMPIRES_FULLSCREEN && !display_.set_fullscreen(change.value != 0)) {
+        std::cerr << "Could not change fullscreen. " << SDL_GetError() << '\n';
+        return;
+    }
+    config_.apply(change);
+    if (change.phase == EMPIRES_KEEP) {
+        Settings saved;
+        saved.load(config_path_);
+        saved.apply(change);
+        saved.store(config_path_);
+    }
+}
 
 void Host::event(const SDL_Event& e)
 {
@@ -44,25 +63,18 @@ void Host::event(const SDL_Event& e)
     if (const auto p = def::sdl::pointer(display_.renderer(), e)) { pointer(*p); return; }
     const int device = pads_.route(e);
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
-        if (menu_.is_open() || screen_ == EMPIRES_TITLE) toggle_menu();
-        else if (!pauses_) tap(EMPIRES_CANCEL);
+#ifdef __ANDROID__
+        if (screen_ == EMPIRES_TITLE) done_ = true;
+        else
+#endif
+        if (!pauses_) tap(EMPIRES_CANCEL);
         return;
     }
     if ((e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F10 && !e.key.repeat) ||
         (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START)) {
-        toggle_menu();
-        return;
-    }
-    if (menu_.is_open()) {
-        std::optional<def::MenuCommand> command;
-        if (e.type == SDL_EVENT_KEY_DOWN)
-            command = def::menu_key(e.key.scancode, e.key.repeat, bool(e.key.mod & SDL_KMOD_SHIFT));
-        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-            def::PadControl button;
-            if (def::sdl::pad_button(SDL_GamepadButton(e.gbutton.button), button))
-                command = def::menu_pad(button, false, true, false);
-        }
-        if (command) menu_result(menu_.command(*command));
+        if (!pauses_ && std::ranges::any_of(targets_, [](const auto& target) {
+            return target.kind == EMPIRES_MENU_TAB && target.item == 2;
+        })) tap(EMPIRES_MENU, 3);
         return;
     }
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_PAUSE) {
@@ -85,7 +97,8 @@ void Host::event(const SDL_Event& e)
                (e.key.mod & SDL_KMOD_CTRL) && e.key.scancode == SDL_SCANCODE_R) {
         tap(EMPIRES_TEXT, 18);
     } else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) &&
-               e.key.scancode >= SDL_SCANCODE_F1 && e.key.scancode <= SDL_SCANCODE_F3 && !e.key.repeat) {
+               e.key.scancode >= SDL_SCANCODE_F1 && e.key.scancode <= SDL_SCANCODE_F4 && !e.key.repeat &&
+               (e.key.scancode != SDL_SCANCODE_F4 || config_.debug)) {
         actions_.push_back({EMPIRES_MENU, e.type == SDL_EVENT_KEY_DOWN,
                             static_cast<std::uint8_t>(e.key.scancode - SDL_SCANCODE_F1 + 1)});
     } else {
@@ -114,15 +127,21 @@ void Host::draw_game()
 
 void Host::advance_game(std::uint32_t tick)
 {
+    const auto observe = [&](const empires_frame& frame) {
+        for (std::size_t i = 0; i < frame.event_count; ++i)
+            if (frame.events[i].kind == EMPIRES_SETTING_CHANGE)
+                setting_changed(frame.events[i].value.setting);
 #ifdef EMPIRES_TOUCH_PROOF
-    const auto& publication = game_.advance(tick, actions_, [&](const auto& f) { inspect(f); });
+        inspect(frame);
+#endif
+    };
+    const auto& publication = game_.advance(tick, actions_, observe);
+#ifdef EMPIRES_TOUCH_PROOF
     if (publication.screen == EMPIRES_CHAMBER && publication.scene && publication.scene->drawable) {
         const auto native = game_.picture(tick, false);
         const auto sampled = game_.picture(tick, true);
         if (!std::ranges::equal(native.xrgb, sampled.xrgb)) ++moving_frames_;
     }
-#else
-    const auto& publication = game_.advance(tick, actions_);
 #endif
     actions_.clear();
     if (screen_ != publication.screen) {
@@ -177,7 +196,6 @@ Host::Host(Settings config, fs::path path, Session& game, Saves& saves, const Op
         SDL_StartTextInputWithProperties(display_.window(), text_input);
         SDL_DestroyProperties(text_input);
     }
-    menu_rows();
     game_.audio.volumes(config_.music, config_.effects);
     sync_pause();
 }

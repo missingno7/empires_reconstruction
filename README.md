@@ -22,13 +22,18 @@ Both archives are required. The package contains neither archive. The game store
 | Rotate a held piece where allowed | F | Rotate |
 | Go back | Esc | Android Back or the visible game action |
 | Help, File, Options | F1, F2, F3 | Tap the menu bar |
-| Engine Settings | F10 or gamepad Start | Settings on the title |
+| Options during play | F3, F10 or gamepad Start | Tap Options on the menu bar |
+| Exit | File (F2), Exit and Save | Tap File, then Exit and Save |
 
 Use the QWERTY keyboard on the name screen. Tap anywhere to continue a one-action message. Tap Yes or No when the game presents a choice. On Windows, the mouse uses the same targets.
 
+Options has New User Messages, Music, Music Volume, Sound Effects, Sound Effects Volume, Interpolation and Integer Scaling. On Windows it also has Fullscreen and Touch Controls. In the volume dialogs, use Left and Right or tap the corresponding side of the percentage line. Enter keeps the value and Esc restores it.
+
+To enable the F4 Debug menu for one launch, use `--debug`. Set `"debug": true` in the game's `settings.json` to enable it on subsequent launches.
+
 ## Optional packs
 
-`--pack DIR` adds a presentation pack. Repeat it to apply layers in order. With no pack, the game uses the indexed artwork and the original sound stream. Smooth motion starts enabled. Turn it off in Settings to see the original frame steps.
+`--pack DIR` adds a presentation pack. Repeat it to apply layers in order. With no pack, the game uses the indexed artwork and the original sound stream. Interpolation starts enabled. Turn it off under F3 Options to see the original frame steps.
 
 Use `--export-pack DIR` for a private reference export, `--check-pack DIR` to check a pack, and `--test-pack DIR` to generate independent test art and tones. Exported classic media comes from your original archives. Keep that export private.
 

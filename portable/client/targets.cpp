@@ -61,11 +61,6 @@ void Host::choose(std::size_t target)
 void Host::pointer(const def::sdl::Pointer& p)
 {
     using def::sdl::Phase;
-    if (p.finger && p.phase == Phase::down) config_.touch = true;
-    if (menu_.is_open()) {
-        if (p.phase == Phase::down) menu_result(menu_.tap(p.x, p.y));
-        return;
-    }
     if (pauses_) return;
     if (p.phase == Phase::down && remove_box().contains(p.x, p.y)) {
         if (const auto remove = remove_action()) { choose(*remove); return; }
@@ -73,9 +68,6 @@ void Host::pointer(const def::sdl::Pointer& p)
     if (p.phase == Phase::down && config_.touch && screen_ == EMPIRES_PUZZLE && rotate_box().contains(p.x, p.y)) {
         const auto rotate = std::ranges::find(targets_, EMPIRES_ROTATE_PIECE, &empires_target::kind);
         if (rotate != targets_.end()) { choose(std::size_t(rotate - targets_.begin())); return; }
-    }
-    if (config_.touch && screen_ == EMPIRES_TITLE && p.phase == Phase::down && settings_box().contains(p.x, p.y)) {
-        toggle_menu(); return;
     }
     if (config_.touch && name_entry() && p.phase == Phase::down) {
         for (std::size_t row = 0; row < key_rows.size(); ++row) {

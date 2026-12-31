@@ -31,7 +31,7 @@ enum empires_screen {
 enum empires_target_kind {
     EMPIRES_CONTINUE, EMPIRES_MENU_TAB, EMPIRES_MENU_ROW, EMPIRES_CAVERN,
     EMPIRES_SLOT, EMPIRES_NEW_SLOT, EMPIRES_REMOVE_SLOT, EMPIRES_DIALOG_BUTTON,
-    EMPIRES_PIECE, EMPIRES_ROTATE_PIECE, EMPIRES_HUD_TOOL,
+    EMPIRES_PIECE, EMPIRES_ROTATE_PIECE, EMPIRES_HUD_TOOL, EMPIRES_VOLUME_CONTROL,
 };
 
 struct empires_target {
@@ -41,6 +41,31 @@ struct empires_target {
 };
 
 enum empires_audio_backend { EMPIRES_SPEAKER, EMPIRES_TANDY, EMPIRES_OPL };
+
+enum empires_setting_name {
+    EMPIRES_MUSIC_VOLUME, EMPIRES_SOUND_VOLUME, EMPIRES_INTERPOLATION,
+    EMPIRES_FULLSCREEN, EMPIRES_INTEGER_SCALING, EMPIRES_TOUCH_CONTROLS,
+    EMPIRES_SETTING_COUNT,
+};
+
+struct empires_setting {
+    enum empires_setting_name name;
+    int value, minimum, maximum, step; /* For Yes/No, use 0, 1, 1. */
+};
+
+struct empires_host_options {
+    const struct empires_setting *settings;
+    size_t count;
+    bool debug;
+};
+
+enum empires_setting_phase { EMPIRES_PREVIEW, EMPIRES_KEEP, EMPIRES_REVERT };
+
+struct empires_setting_change {
+    enum empires_setting_name name;
+    enum empires_setting_phase phase;
+    int value;
+};
 
 struct empires_session_config {
     const char *asset_directory;
@@ -79,7 +104,7 @@ struct empires_scene {
     bool drawable;
 };
 
-enum empires_event_kind { EMPIRES_TEXT_RUN, EMPIRES_CUE_REQUEST, EMPIRES_AUDIO_WRITE };
+enum empires_event_kind { EMPIRES_TEXT_RUN, EMPIRES_CUE_REQUEST, EMPIRES_AUDIO_WRITE, EMPIRES_SETTING_CHANGE };
 
 enum empires_audio_kind {
     EMPIRES_OPL_WRITE, EMPIRES_PIT_DIVISOR, EMPIRES_SPEAKER_GATE, EMPIRES_NIBBLE_WRITE,
@@ -98,6 +123,7 @@ struct empires_event {
         struct game_text_run text;
         int16_t cue;
         struct empires_audio_write audio;
+        struct empires_setting_change setting;
     } value;
     uint32_t source_slot; /* Zero for a cue without a world source. */
 };
@@ -127,6 +153,9 @@ struct empires_frame {
 extern "C" {
 #endif
 struct empires_session *empires_session_create(const struct empires_session_config *config);
+/* Copies options on creation. Omit settings for the original three-row F3 menu. */
+struct empires_session *empires_session_create_with_options(const struct empires_session_config *config,
+                                                           const struct empires_host_options *options);
 
 /* Advance through the next handoff using the given absolute tick budget.
  * The actions arrive at that tick, in order, even if an earlier handoff

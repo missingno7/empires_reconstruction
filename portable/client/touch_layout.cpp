@@ -33,13 +33,6 @@ def::Box Host::keyboard_row(std::size_t row, int columns) const
 }
 
 
-def::Box Host::settings_box() const
-{
-    const int w = 64 * label_scale_ + 16;
-    return {safe_.w - w - 4, 4, w, minimum_target_};
-}
-
-
 void Host::touch_layout(def::Box screen, def::FrameScale scale)
 {
     const bool remove = remove_action().has_value();
@@ -99,17 +92,9 @@ void Host::button(def::Box box, std::string_view label, bool round)
 void Host::overlay()
 {
     canvas_.clear();
-    if (menu_.is_open()) {
-        def::MenuStyle style;
-        style.row_height = config_.touch ? minimum_target_ : 16;
-        style.touch = config_.touch;
-        style.autosize = config_.touch;
-        menu_.layout(safe_, style);
-        canvas_.paint(menu_.draw(safe_, "Ancient Empires"));
-    } else if (remove_action()) {
+    if (remove_action()) {
         button(remove_box(), "Remove player");
     } else if (config_.touch) {
-        if (screen_ == EMPIRES_TITLE) button(settings_box(), "Settings");
         if (name_entry()) {
             for (std::size_t row = 0; row < key_rows.size(); ++row) {
                 const bool commands = row == key_rows.size() - 1;

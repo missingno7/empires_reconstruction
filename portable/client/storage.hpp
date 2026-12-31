@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 namespace empires {
 namespace fs = std::filesystem;
@@ -11,8 +12,10 @@ namespace fs = std::filesystem;
 struct Settings {
     int music = 100, effects = 100;
     bool fullscreen = false, integer_scale = false, touch = false;
-    bool smooth_motion = true;
-    fs::path assets, import_saves;
+    bool smooth_motion = true, debug = false;
+    fs::path assets;
+    std::vector<empires_setting> controls() const;
+    void apply(const empires_setting_change& change);
     void load(const fs::path& file);
     void store(const fs::path& file) const;
 };

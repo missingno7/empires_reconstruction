@@ -12,11 +12,6 @@
 #include "game.h"
 #include "trace.h"
 
-/* Published only for the standalone debug geometry fixture. */
-#ifdef EMPIRES_DEBUG_FIXTURE
-dos_int dialog_box_w;
-#endif
-
 /* ---- F_7D91 (original code at 0x7D91) ---- */
 dos_int dialog_draw_panel(struct gc0fe_record *p)
 {
@@ -190,9 +185,6 @@ void dialog_layout(struct dialog *p)
     }
     if (game_active_session()->dialog.width < d) game_active_session()->dialog.width = d;
     game_active_session()->dialog.width += 10;
-#ifdef EMPIRES_DEBUG_FIXTURE
-    dialog_box_w = game_active_session()->dialog.width;
-#endif
     if ((game_active_session()->dialog.x = p->cx) == -1) game_active_session()->dialog.x = (0x140 - game_active_session()->dialog.width) / 2;
     if ((game_active_session()->dialog.y = p->cy) == -1) game_active_session()->dialog.y = (0xc8 - game_active_session()->dialog.height) / 2;
     game_active_session()->dialog.title_x = (game_active_session()->dialog.width - 2 - w1) / 2 + game_active_session()->dialog.x;
@@ -400,7 +392,9 @@ void dialog_draw(struct dialog *p, dos_int first)
     }
     y += game_active_session()->dialog.text_inset_y;
     gfx_color_select(0);
-    game_text_draw(GAME_TEXT_DIALOG_BODY, x + game_active_session()->dialog.body_inset_x, y, p->text);
+    game_active_session()->dialog.body_x = x + game_active_session()->dialog.body_inset_x;
+    game_active_session()->dialog.body_y = y;
+    game_text_draw(GAME_TEXT_DIALOG_BODY, game_active_session()->dialog.body_x, y, p->text);
     if (game_active_session()->dialog.footer) {
         gfx_color_select(0);
         gfx_bar(x, game_active_session()->dialog.footer_y - 2, w);
@@ -422,6 +416,11 @@ void dialog_draw(struct dialog *p, dos_int first)
 
 /* ---- F_86C9 (original code at 0x86C9) ---- */
 dos_int dialog_run(struct dialog *p)
+{
+    return dialog_run_preview(p, NULL, NULL);
+}
+
+dos_int dialog_run_preview(struct dialog *p, void (*preview)(void *, dos_int), void *context)
 {
     struct game_ui prior = game_active_session()->ui;
     dos_int a, b, c;
@@ -476,6 +475,7 @@ dos_int dialog_run(struct dialog *p)
                 dialog_fill_box(i);
                 i = !i;
                 dialog_fill_box(i);
+                if (preview) preview(context, i);
                 break;
             case 13:
                 dialog_blink_box(i);

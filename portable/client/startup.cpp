@@ -105,10 +105,7 @@ std::optional<Start> first_start(const Options& opt)
     if (start.preferences.empty()) throw std::runtime_error("Could not find the user preferences directory");
     auto& config = start.settings;
     const auto base = def::sdl::base_path();
-    const auto local = base / "empires.json";
-    const auto sibling = base.parent_path() / "sdl3" / "empires.json";
-    if (fs::exists(start.settings_file())) config.load(start.settings_file());
-    else config.load(opt.legacy ? path_from_utf8(opt.legacy) : fs::exists(local) ? local : sibling);
+    config.load(start.settings_file());
 
     fs::path selected = config.assets;
     const auto* environment = SDL_getenv("EMPIRES_ASSETS");
@@ -138,12 +135,13 @@ std::optional<Start> first_start(const Options& opt)
     if (!opt.pack_command()) config.store(start.settings_file());
 #ifndef __ANDROID__
     if (opt.fullscreen >= 0) config.fullscreen = opt.fullscreen != 0;
-    config.touch |= opt.touch || def::sdl::has_touchscreen();
+    config.touch |= opt.touch;
 #else
     config.touch = true;
 #endif
     if (opt.music >= 0) config.music = opt.music;
     if (opt.effects >= 0) config.effects = opt.effects;
+    config.debug |= opt.debug;
     return start;
 }
 }

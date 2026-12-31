@@ -6,10 +6,10 @@
 
 namespace empires {
 struct Options {
-    const char* assets{}, *saves{}, *legacy{};
+    const char* assets{}, *saves{};
     int music = -1, effects = -1, fullscreen = -1;
     unsigned frames = 0;
-    bool touch{}, mute{}, help{};
+    bool touch{}, mute{}, help{}, debug{};
     empires_audio_backend sound = EMPIRES_OPL;
     std::filesystem::path export_dir, check_dir, test_dir;
     std::vector<std::filesystem::path> packs;

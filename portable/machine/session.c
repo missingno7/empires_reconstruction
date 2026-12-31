@@ -102,6 +102,13 @@ static void publish_cue(void *context, int16_t cue)
         .tick = session->game.clock.ticks, .value.cue = cue, .source_slot = session->game.scene_source});
 }
 
+static void publish_setting(void *context, struct empires_setting_change change)
+{
+    struct empires_session *session = context;
+    append_event(session, (struct empires_event){.kind = EMPIRES_SETTING_CHANGE,
+        .tick = session->game.clock.ticks, .value.setting = change});
+}
+
 static void publish_audio(void *context, int kind, uint16_t a, uint16_t b, bool effects)
 {
     struct empires_session *session = context;
@@ -194,12 +201,38 @@ static void run_worker(void *arg)
 
 struct empires_session *empires_session_create(const struct empires_session_config *config)
 {
+    return empires_session_create_with_options(config, NULL);
+}
+
+struct empires_session *empires_session_create_with_options(const struct empires_session_config *config,
+                                                           const struct empires_host_options *options)
+{
     if (!config || !config->asset_directory || (unsigned)config->audio_backend > EMPIRES_OPL)
+        return NULL;
+    if (options && (options->count > EMPIRES_SETTING_COUNT || (options->count && !options->settings)))
         return NULL;
     struct empires_session *session = calloc(1, sizeof *session);
     if (!session)
         return NULL;
     game_session_init(&session->game);
+    if (options) {
+        for (size_t i = 0; i < options->count; ++i) {
+            struct empires_setting setting = options->settings[i];
+            if ((unsigned)setting.name >= EMPIRES_SETTING_COUNT || setting.minimum < 0 ||
+                setting.maximum > 200 || setting.minimum >= setting.maximum ||
+                setting.step < 1 || setting.step > 200 || setting.value < setting.minimum ||
+                setting.value > setting.maximum || session->game.settings[setting.name].step ||
+                (setting.name >= EMPIRES_INTERPOLATION &&
+                 (setting.minimum != 0 || setting.maximum != 1 || setting.step != 1))) {
+                free(session);
+                return NULL;
+            }
+            session->game.settings[setting.name] = setting;
+        }
+        session->game.debug.enabled = options->debug;
+        session->game.setting_sink = publish_setting;
+        session->game.setting_context = session;
+    }
     if (config->publish_scene && !(session->game.scene = game_scene_create())) {
         free(session);
         return NULL;

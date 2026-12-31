@@ -4,6 +4,7 @@
 #include <definitive/opl3.hpp>
 #include <definitive/sound_stream.hpp>
 #include <definitive/pack.hpp>
+#include <optional>
 
 namespace empires {
 inline constexpr std::uint32_t pit_rate = 1193182, tick_cycles = 5041;
@@ -16,6 +17,7 @@ class Audio {
         const def::PackSound* sample{};
         int stream{};
         std::uint64_t binding{};
+        std::optional<empires_setting_change> volume;
     };
     struct Source {
         def::Opl3 opl{pcm_rate};

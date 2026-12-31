@@ -225,6 +225,7 @@ void energy_set(dos_int value) { game_active_session()->hud.energy = value; }
 
 dos_int energy_adjust(dos_int n)
 {
+    if (game_active_session()->debug.unlimited_energy && n < 0) n = 0;
     struct hud_state *hud = &game_active_session()->hud;
     if (n != 0) {
         if (hud->energy == 2 && n < 0)

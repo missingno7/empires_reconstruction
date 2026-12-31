@@ -7,3 +7,4 @@ target_sources(empires_core PRIVATE dialog.c slotmenu.c level.c prompts.c slots.
 target_sources(empires_core PRIVATE intro.c playersl.c puzzle.c hittest.c hud.c roundend.c font.c plrldpub.c hintdlg.c animfram.c animstep.c)
 target_sources(empires_core PRIVATE game.c board.c shbmphit.c recttab.c tickdiv.c valpar.c nodeidx.c fstpcpy.c menulen.c hudpmsg.c menulsrc.c slotrow.c)
 target_sources(empires_core PRIVATE asm_sprites.c asm_sprdraw.c)
+target_sources(empires_core PRIVATE session_options.c debug_menu.c)

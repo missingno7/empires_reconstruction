@@ -13,6 +13,8 @@ if(TARGET empires_client)
   endif()
   add_test(NAME client_storage COMMAND probe_empires_client --storage
     "${CMAKE_CURRENT_BINARY_DIR}/client-storage")
+  add_test(NAME test_config COMMAND probe_empires_client --storage
+    "${CMAKE_CURRENT_BINARY_DIR}/test-config")
   add_test(NAME client_text COMMAND probe_empires_client --text)
   add_test(NAME client_scene COMMAND probe_empires_scene)
   if(EXISTS "${EMPIRES_ASSET_DIR}/AE000.DAT" AND EXISTS "${EMPIRES_ASSET_DIR}/AE001.DAT")
@@ -22,7 +24,7 @@ if(TARGET empires_client)
       ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;DEFINITIVE_PREFS_DIR=${CMAKE_CURRENT_BINARY_DIR}/client-window"
       TIMEOUT 20)
     add_executable(probe_empires_touch dos_route/touch_client.cpp
-      ../client/host.cpp ../client/host_menu.cpp ../client/targets.cpp ../client/touch_layout.cpp)
+      ../client/host.cpp ../client/targets.cpp ../client/touch_layout.cpp)
     target_compile_definitions(probe_empires_touch PRIVATE EMPIRES_TOUCH_PROOF)
     target_include_directories(probe_empires_touch PRIVATE dos_route)
     target_link_libraries(probe_empires_touch PRIVATE empires_client SDL3::SDL3)
@@ -39,5 +41,11 @@ if(TARGET empires_client)
     set_tests_properties(client_touch PROPERTIES
       ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy"
       TIMEOUT 40)
+    foreach(mode IN ITEMS options settings debug)
+      add_test(NAME test_port_${mode} COMMAND probe_empires_touch "${EMPIRES_ASSET_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/test-port-${mode}" --${mode})
+      set_tests_properties(test_port_${mode} PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy" TIMEOUT 40)
+    endforeach()
   endif()
 endif()

@@ -35,7 +35,9 @@ Use `DEF_PACK_USAGE` to write the engine's declaration and submission counts. Th
 
 ## Platform and proof
 
-`portable/machine/session.c` owns the native worker handoff. `waits.c` publishes waits and `keyboard.c` delivers actions at the original read points. `archive_files.c` opens local archives and legacy overlays. `sync_win32.c` and `sync_posix.c` implement the required platform synchronization. `cclib.c` supplies the memory and number conversions the rules still call. The old `port_settings.c` builds only into the settings fixture.
+`portable/machine/session.c` owns the native worker handoff. `waits.c` publishes waits and `keyboard.c` delivers actions at the original read points. `archive_files.c` opens local archives and save payloads. `sync_win32.c` and `sync_posix.c` implement the required platform synchronization. `cclib.c` supplies the memory and number conversions the rules still call.
+
+The client supplies platform setting values and ranges at session creation. The game builds F3 and publishes preview, keep and revert events at the original input waits. The client applies the events and stores committed values. A session with no host settings uses the original three rows. F4 is opt-in and its commands belong to the run.
 
 The standalone clock, BIOS seed, video defaults and trace markers live in `portable/tests/reference` and build only for the DOS observer and historical replay fixtures. F4 commands are fixture-only. The separate historical DOS build uses its original sources and tools.
 

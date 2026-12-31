@@ -565,10 +565,3 @@ These bytes come from Turbo C static initializers inside a `src/*.C` file; the p
 | `DATA_125D` | 0x125d | 20 | `F_9D8E` |
 | `C_DATA_A28D` | 0x1650 | 16 | `F_A28D` |
 | `DATA_011FAE_CACHED_INDEX` | 0x237e | 2 | `F_D5BA` |
-
-Point 5: every top-level object `portable/game/*.c` DEFINES (scan_ported_c_definitions) that the generator does not already emit under that same name gets an `extern` declaration in game_data.h (never a second definition) so other ported units can see it -- regardless of whether any of the 7 symbol sources happens to know its DS offset.
-
-| name | DS offset | component id | defined in |
-|---|---|---|---|
-| `dialog_box_w` | (unknown) | (unknown) | `portable/game/dialog.c` |
-| `gc0e4` | (unknown) | (unknown) | `portable/game/font.c` |

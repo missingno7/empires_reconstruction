@@ -27,7 +27,7 @@ Options arguments(int argc, char** argv)
     using namespace def::cli;
     constexpr Option<Options> table[]{
         {"--assets", assign<&Options::assets>}, {"--saves", assign<&Options::saves>},
-        {"--config", assign<&Options::legacy>}, {"--touch", flag<&Options::touch>},
+        {"--touch", flag<&Options::touch>}, {"--debug", flag<&Options::debug>},
         {"--mute", flag<&Options::mute>}, {"--help", flag<&Options::help>},
         {"--fullscreen", [](Options& o, Arguments&) { o.fullscreen = 1; }},
         {"--windowed", [](Options& o, Arguments&) { o.fullscreen = 0; }},

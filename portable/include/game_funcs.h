@@ -97,6 +97,9 @@ void dialog_draw_shadow(void);
 void dialog_restore_screen(void);
 void dialog_draw(struct dialog * p, dos_int first);
 dos_int dialog_run(struct dialog * p);
+dos_int dialog_run_preview(struct dialog *p, void (*preview)(void *, dos_int), void *context);
+void game_options_menu(struct game_session *game, struct menu_record *record);
+struct menu_record game_debug_menu(void);
 dos_int dialog_list_run(struct input * p);
 
 /* ==== src/DLGELOST.C ==== */

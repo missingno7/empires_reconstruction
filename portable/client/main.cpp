@@ -8,10 +8,10 @@ int main(int argc, char** argv) try
     using namespace empires;
     const auto opt = arguments(argc, argv);
     if (opt.help) {
-        std::cout << "empires_definitive [--assets DIR] [--saves DIR] [--config OLD_JSON]\n"
+        std::cout << "empires_definitive [--assets DIR] [--saves DIR] [--debug]\n"
                      "  [--touch] [--fullscreen|--windowed] [--speaker|--tandy] [--mute] [--pack DIR]\n"
                      "  [--export-pack DIR | --check-pack DIR | --test-pack DIR]\n"
-                     "  F10 or gamepad Start opens settings. Pause pauses the game.\n";
+                     "  F3, F10 or gamepad Start opens Options during play. Pause pauses the game.\n";
         return 0;
     }
     def::sdl::separate_pointer_devices();
@@ -30,10 +30,11 @@ int main(int argc, char** argv) try
         if (opt.pack_command()) return packs->command(opt);
         packs->load(opt.packs);
     }
-    const auto previous = config.import_saves.empty() ? config.assets : config.import_saves;
-    Saves saves(opt.saves ? path_from_utf8(opt.saves) : start->preferences / "saves", previous);
+    Saves saves(opt.saves ? path_from_utf8(opt.saves) : start->preferences / "saves", config.assets);
+    const auto settings = config.controls();
+    const empires_host_options host_options{settings.data(), settings.size(), config.debug};
     Session game({assets.c_str(), static_cast<std::uint16_t>(SDL_GetTicks()),
-        saves.get(GAME_SAVE_ACTIVE), saves.get(GAME_SAVE_TRANSFER), opt.sound, !opt.mute, true});
+        saves.get(GAME_SAVE_ACTIVE), saves.get(GAME_SAVE_TRANSFER), opt.sound, !opt.mute, true}, &host_options);
     if (packs) game.use_packs(*packs);
     saves.migrate();
     Host host(config, start->settings_file(), game, saves, opt);

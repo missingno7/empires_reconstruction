@@ -9,7 +9,6 @@
 #include <definitive/sdl_framebuffer.hpp>
 #include <definitive/sdl_host.hpp>
 #include <definitive/sdl_paths.hpp>
-#include <definitive/settings_menu.hpp>
 #include <definitive/touch_placement.hpp>
 #include <definitive/touch_stick_draw.hpp>
 #include <definitive/virtual_keys.hpp>
@@ -39,7 +38,7 @@ inline constexpr std::array<Control, 3> controls{directions, use, jump};
 inline constexpr std::array labels{"Use", "Jump"};
 inline constexpr std::array<std::string_view, 5> key_rows{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", " "};
 inline constexpr std::array<std::string_view, 4> key_commands{"Space", "Del", "OK", "Esc"};
-inline constexpr def::PauseReasons focus_pause = 1, system_pause = 2, menu_pause = 4, player_pause = 8;
+inline constexpr def::PauseReasons focus_pause = 1, system_pause = 2, player_pause = 4;
 
 class Host {
     Settings config_;
@@ -57,7 +56,6 @@ class Host {
     Input input_{bindings, directions};
     std::array<bool, 8> sent_{};
     std::vector<empires_action> actions_;
-    def::Menu menu_;
     def::Canvas8 canvas_{&def::font8};
     def::Box safe_, keyboard_area_;
     std::optional<def::TouchLayout> touch_;
@@ -87,9 +85,7 @@ class Host {
     void advance_game(std::uint32_t tick);
     void frame(std::uint64_t elapsed, bool draw = true);
     void sync_pause();
-    void toggle_menu();
-    void menu_rows();
-    void menu_result(def::Menu::Result result);
+    void setting_changed(const empires_setting_change& change);
     std::optional<std::size_t> remove_action() const;
     void key_cell(std::size_t row, int index);
     std::optional<std::size_t> hit_target(int x, int y) const;
@@ -99,7 +95,6 @@ class Host {
     def::Box remove_box() const;
     def::Box rotate_box() const;
     def::Box keyboard_row(std::size_t row, int columns) const;
-    def::Box settings_box() const;
     void touch_layout(def::Box screen, def::FrameScale scale);
     void button(def::Box box, std::string_view label, bool round = false);
     void overlay();
@@ -113,7 +108,7 @@ public:
     Host(Settings config, fs::path path, Session& game, Saves& saves, const Options& opt);
     void run();
 #ifdef EMPIRES_TOUCH_PROOF
-    void prove_touch(const fs::path& out);
+    void prove_touch(const fs::path& out, std::string_view proof = {});
     void prove_puzzle(const fs::path& out, std::istream& tape, unsigned stop);
 #endif
 };

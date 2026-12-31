@@ -7,6 +7,11 @@
 namespace empires {
 void Audio::Source::apply(const Write& write)
 {
+    if (write.volume) {
+        auto& gain = write.volume->name == EMPIRES_MUSIC_VOLUME ? music_gain : effects_gain;
+        gain = float(write.volume->value) / 100.0f;
+        return;
+    }
     if (write.stream) {
         (write.stream == 2 ? song : cue) = {write.sample, 0, write.binding};
         return;
@@ -65,13 +70,16 @@ void Audio::Source::render(def::SoundBlock block)
 void Audio::replace(std::uint32_t tick, bool music, const def::PackItem* sample)
 {
     pending_.push_back({(std::uint64_t(tick) + 3) * tick_cycles, {},
-        sample ? &sample->sound : nullptr, music ? 2 : 1, sample ? sample->binding : 0});
+        sample ? &sample->sound : nullptr, music ? 2 : 1, sample ? sample->binding : 0, {}});
 }
 
 void Audio::submit(const empires_event& event)
 {
     if (event.kind == EMPIRES_AUDIO_WRITE)
-        pending_.push_back({(std::uint64_t(event.tick) + 3) * tick_cycles, event.value.audio});
+        pending_.push_back({(std::uint64_t(event.tick) + 3) * tick_cycles, event.value.audio, nullptr, 0, 0, {}});
+    else if (event.kind == EMPIRES_SETTING_CHANGE &&
+             (event.value.setting.name == EMPIRES_MUSIC_VOLUME || event.value.setting.name == EMPIRES_SOUND_VOLUME))
+        pending_.push_back({(std::uint64_t(event.tick) + 3) * tick_cycles, {}, nullptr, 0, 0, event.value.setting});
 }
 
 void Audio::volumes(int music, int effects)

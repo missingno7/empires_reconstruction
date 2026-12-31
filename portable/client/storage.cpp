@@ -34,54 +34,74 @@ void Settings::load(const fs::path& file)
         std::cerr << warning << '\n';
     if (content.status != def::TextReadStatus::Loaded)
         return;
-    const auto read = [&](auto&& self, std::string_view json, const std::string& prefix) -> void {
-        const auto parsed = def::parse_settings_json(json);
-        if (!parsed.warning.empty())
-            std::cerr << file.string() << ": " << parsed.warning << '\n';
-        for (const auto& item : parsed.members) {
-            const auto key = prefix + item.key;
-            const auto value = item.scalar();
-            if (item.kind == def::JsonKind::compound &&
-                (key == "audio" || key == "video" || key == "paths"))
-                self(self, item.raw_value, key + '.');
-            if (item.kind == def::JsonKind::boolean) {
-                if (key == "video.fullscreen") fullscreen = value == "true";
-                if (key == "video.integer_scaling") integer_scale = value == "true";
-                if (key == "video.interpolation") smooth_motion = value == "true";
-                if (key == "input.touch") touch = value == "true";
-            }
-            if (item.kind == def::JsonKind::string) {
-                const std::u8string_view utf8(reinterpret_cast<const char8_t*>(value.data()), value.size());
-                if (key == "paths.assets") assets = fs::path(utf8);
-                if (key == "paths.saves") import_saves = fs::path(utf8);
-            }
-            double number = 0;
-            if (item.kind == def::JsonKind::number && def::parse_setting_number(value, number)) {
-                const auto percent = static_cast<int>(std::clamp(number, 0.0, 200.0));
-                if (key == "audio.music_volume") music = percent;
-                if (key == "audio.sound_volume") effects = percent;
-            }
+    const auto parsed = def::parse_settings_json(content.text);
+    if (!parsed.warning.empty())
+        std::cerr << file.string() << ": " << parsed.warning << '\n';
+    for (const auto& item : parsed.members) {
+        const auto& key = item.key;
+        const auto value = item.scalar();
+        if (item.kind == def::JsonKind::boolean) {
+            if (key == "fullscreen") fullscreen = value == "true";
+            if (key == "integer_scaling") integer_scale = value == "true";
+            if (key == "interpolation") smooth_motion = value == "true";
+            if (key == "touch_controls") touch = value == "true";
+            if (key == "debug") debug = value == "true";
         }
-    };
-    read(read, content.text, {});
+        if (key == "data_directory" && item.kind == def::JsonKind::string)
+            assets = fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(value.data()), value.size()));
+        double number = 0;
+        if (item.kind == def::JsonKind::number && def::parse_setting_number(value, number)) {
+            const auto percent = static_cast<int>(std::clamp(number, 0.0, 200.0));
+            if (key == "music_volume") music = percent;
+            if (key == "sound_effects_volume") effects = percent;
+        }
+    }
 }
 
 void Settings::store(const fs::path& file) const
 {
     def::SettingsJsonWriter writer(1);
-    writer.add("audio.music_volume", std::to_string(music), false);
-    writer.add("audio.sound_volume", std::to_string(effects), false);
-    writer.add("video.fullscreen", fullscreen ? "true" : "false", false);
-    writer.add("video.integer_scaling", integer_scale ? "true" : "false", false);
-    writer.add("video.interpolation", smooth_motion ? "true" : "false", false);
-    writer.add("input.touch", touch ? "true" : "false", false);
-    for (const auto& [key, path] : {std::pair{"paths.assets", assets}, {"paths.saves", import_saves}}) {
-        const auto utf8 = path.u8string();
-        writer.add(key, {reinterpret_cast<const char*>(utf8.data()), utf8.size()}, true);
-    }
+    writer.add("music_volume", std::to_string(music), false);
+    writer.add("sound_effects_volume", std::to_string(effects), false);
+#ifndef __ANDROID__
+    writer.add("fullscreen", fullscreen ? "true" : "false", false);
+    writer.add("touch_controls", touch ? "true" : "false", false);
+#endif
+    writer.add("integer_scaling", integer_scale ? "true" : "false", false);
+    writer.add("interpolation", smooth_motion ? "true" : "false", false);
+    writer.add("debug", debug ? "true" : "false", false);
+    const auto utf8 = assets.u8string();
+    writer.add("data_directory", {reinterpret_cast<const char*>(utf8.data()), utf8.size()}, true);
     std::string error;
     if (!def::write_settings_text(file, std::move(writer).finish(), error))
         throw std::runtime_error(error);
+}
+
+std::vector<empires_setting> Settings::controls() const
+{
+    return {
+        {EMPIRES_MUSIC_VOLUME, music, 0, 200, 10},
+        {EMPIRES_SOUND_VOLUME, effects, 0, 200, 10},
+        {EMPIRES_INTERPOLATION, smooth_motion, 0, 1, 1},
+        {EMPIRES_INTEGER_SCALING, integer_scale, 0, 1, 1},
+#ifndef __ANDROID__
+        {EMPIRES_FULLSCREEN, fullscreen, 0, 1, 1},
+        {EMPIRES_TOUCH_CONTROLS, touch, 0, 1, 1},
+#endif
+    };
+}
+
+void Settings::apply(const empires_setting_change& change)
+{
+    switch (change.name) {
+    case EMPIRES_MUSIC_VOLUME: music = change.value; break;
+    case EMPIRES_SOUND_VOLUME: effects = change.value; break;
+    case EMPIRES_INTERPOLATION: smooth_motion = change.value != 0; break;
+    case EMPIRES_FULLSCREEN: fullscreen = change.value != 0; break;
+    case EMPIRES_INTEGER_SCALING: integer_scale = change.value != 0; break;
+    case EMPIRES_TOUCH_CONTROLS: touch = change.value != 0; break;
+    case EMPIRES_SETTING_COUNT: break;
+    }
 }
 
 Saves::Saves(fs::path directory, const fs::path& previous) : directory_(std::move(directory))
